@@ -55,15 +55,17 @@ jobs:
           mkdir -p frontend/src-capacitor/android/app
           printf '%s' "$FIREBASE_JSON_B64" | base64 --decode > frontend/src-capacitor/android/app/google-services.json
 
-      - name: Compilar interfaz movil y sincronizar Capacitor
+      - name: Compilar interfaz movil con Quasar
         working-directory: frontend
         env:
           VITE_API_URL: https://backend.motrixbolivia.com/api
           VITE_REVERB_HOST: backend.motrixbolivia.com
           VITE_MOTRIX_MAP_PROVIDER: native
-        run: |
-          npx quasar build -m capacitor -T android --skip-pkg
-          npx --prefix src-capacitor cap sync android --android-dir src-capacitor/android
+        run: npx quasar build -m capacitor -T android --skip-pkg
+
+      - name: Sincronizar Capacitor en src-capacitor
+        working-directory: frontend/src-capacitor
+        run: npx cap sync android
 
       - name: Preparar keystore oficial
         shell: bash
