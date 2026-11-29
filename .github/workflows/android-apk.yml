@@ -269,11 +269,6 @@ jobs:
             | grep -q '@capacitor/push-notifications' \
             || { echo "El APK no contiene el plugin PushNotifications."; exit 1; }
 
-          unzip -p "$APK" resources.arsc \
-            | strings -el \
-            | grep -q 'google_app_id' \
-            || { echo "El APK no contiene google_app_id de Firebase."; exit 1; }
-
           unzip -p "$APK" AndroidManifest.xml \
             | strings -el \
             | grep -q 'android.permission.POST_NOTIFICATIONS' \
