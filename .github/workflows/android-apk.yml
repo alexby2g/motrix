@@ -1,14 +1,20 @@
-name: MOTRIX - APK y AAB oficiales
+name: MOTRIX - AAB oficial
 
 on:
   push:
     branches:
       - main
       - pruebas-firebase-motrix
+      - oficial-motrix-v1-20261105
   workflow_dispatch:
 
+concurrency:
+  group: motrix-aab-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  build-android:
+  build-aab:
+    name: Compilar MOTRIX AAB oficial
     runs-on: ubuntu-latest
     timeout-minutes: 50
     steps:
@@ -39,21 +45,79 @@ jobs:
           yes | sdkmanager --licenses >/dev/null || true
           sdkmanager "platforms;android-36" "build-tools;36.0.0" "platform-tools"
 
-      - name: Instalar dependencias
+      - name: Instalar dependencias de Quasar
+        working-directory: frontend
+        run: npm install --no-audit --no-fund
+
+      - name: Instalar dependencias de Capacitor
+        working-directory: frontend/src-capacitor
+        run: npm install --no-audit --no-fund
+
+      - name: Activar evento nativo cuando Google Maps termina de cargar calles
         shell: bash
         run: |
-          npm --prefix frontend install --no-audit --no-fund
-          npm --prefix frontend/src-capacitor install --no-audit --no-fund
+          python3 - <<'PY'
+          from pathlib import Path
+
+          ruta = Path('frontend/src-capacitor/node_modules/@capacitor/google-maps/android/src/main/java/com/capacitorjs/plugins/googlemaps/CapacitorGoogleMap.kt')
+          if ruta.exists():
+              codigo = ruta.read_text(encoding='utf-8')
+              antes = '            googleMap = map\n'
+              despues = (
+                  '            googleMap = map\n'
+                  '            map.setOnMapLoadedCallback {\n'
+                  '                val datos = JSObject()\n'
+                  '                datos.put("mapId", this@CapacitorGoogleMap.id)\n'
+                  '                delegate.notify("onMapLoaded", datos)\n'
+                  '            }\n'
+              )
+              if codigo.count(antes) == 1 and 'setOnMapLoadedCallback' not in codigo:
+                  ruta.write_text(codigo.replace(antes, despues, 1), encoding='utf-8')
+                  print('Se habilito diagnostico de carga de calles en Android')
+          PY
 
       - name: Preparar google-services.json oficial
         shell: bash
         env:
           FIREBASE_JSON_B64: ${{ secrets.MOTRIX_GOOGLE_SERVICES_JSON_B64 }}
         run: |
-          set -euo pipefail
-          test -n "$FIREBASE_JSON_B64"
-          mkdir -p frontend/src-capacitor/android/app
-          printf '%s' "$FIREBASE_JSON_B64" | base64 --decode > frontend/src-capacitor/android/app/google-services.json
+          python3 - <<'PY'
+          import base64
+          import json
+          import os
+          from pathlib import Path
+
+          encoded = os.environ.get('FIREBASE_JSON_B64', '')
+          if not encoded:
+              raise SystemExit('Falta el secreto MOTRIX_GOOGLE_SERVICES_JSON_B64')
+
+          config = json.loads(base64.b64decode(encoded).decode('utf-8'))
+          oficial = 'bo.edu.josecastillo.motrix'
+          clientes = config.get('client', [])
+          cliente_oficial = next(
+              (c for c in clientes if c.get('client_info', {}).get('android_client_info', {}).get('package_name') == oficial),
+              None,
+          )
+          if cliente_oficial is None:
+              raise SystemExit('El secreto Firebase no contiene el paquete oficial bo.edu.josecastillo.motrix')
+
+          config['client'] = [cliente_oficial]
+          destino = Path('frontend/src-capacitor/android/app/google-services.json')
+          destino.parent.mkdir(parents=True, exist_ok=True)
+          destino.write_text(json.dumps(config), encoding='utf-8')
+          print('google-services.json oficial preparado para bo.edu.josecastillo.motrix')
+          PY
+
+      - name: Verificar que Google Maps Android esta configurado
+        shell: bash
+        env:
+          MOTRIX_GOOGLE_MAPS_ANDROID_KEY: ${{ secrets.MOTRIX_GOOGLE_MAPS_ANDROID_KEY }}
+        run: |
+          if [ -z "$MOTRIX_GOOGLE_MAPS_ANDROID_KEY" ]; then
+            echo "Falta el secreto MOTRIX_GOOGLE_MAPS_ANDROID_KEY en GitHub Actions."
+            exit 1
+          fi
+          echo "Clave de Google Maps Android disponible."
 
       - name: Compilar interfaz movil con Quasar
         working-directory: frontend
@@ -63,11 +127,7 @@ jobs:
           VITE_MOTRIX_MAP_PROVIDER: native
         run: npx quasar build -m capacitor -T android --skip-pkg
 
-      - name: Sincronizar Capacitor en src-capacitor
-        working-directory: frontend/src-capacitor
-        run: npx cap sync android
-
-      - name: Preparar keystore oficial
+      - name: Verificar clave de firma oficial
         shell: bash
         env:
           MOTRIX_KEYSTORE_B64: ${{ secrets.MOTRIX_KEYSTORE_B64 }}
@@ -75,59 +135,51 @@ jobs:
           MOTRIX_KEY_PASSWORD: ${{ secrets.MOTRIX_KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          test -n "$MOTRIX_KEYSTORE_B64"
+          if [ -z "$MOTRIX_KEYSTORE_B64" ] || [ -z "$MOTRIX_KEYSTORE_PASSWORD" ] || [ -z "$MOTRIX_KEY_PASSWORD" ]; then
+            echo "Faltan secretos de firma de MOTRIX"
+            exit 1
+          fi
           mkdir -p "$RUNNER_TEMP/motrix-signing"
           printf '%s' "$MOTRIX_KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/motrix-signing/motrix-release-key.jks"
           keytool -list -keystore "$RUNNER_TEMP/motrix-signing/motrix-release-key.jks" -storepass "$MOTRIX_KEYSTORE_PASSWORD" -alias motrix >/dev/null
+          echo "Clave de firma verificada"
 
-      - name: Compilar APK y AAB release
+      - name: Compilar AAB release oficial
         working-directory: frontend/src-capacitor/android
+        shell: bash
         env:
           MOTRIX_VERSION_CODE: '100075'
           MOTRIX_VERSION_NAME: '1.1.75'
           MOTRIX_GOOGLE_MAPS_ANDROID_KEY: ${{ secrets.MOTRIX_GOOGLE_MAPS_ANDROID_KEY }}
         run: |
           chmod +x gradlew
-          ./gradlew assembleRelease bundleRelease --stacktrace
+          ./gradlew bundleRelease --stacktrace
 
-      - name: Firmar APK y AAB oficiales
+      - name: Firmar AAB oficial
         shell: bash
         env:
           MOTRIX_KEYSTORE_PASSWORD: ${{ secrets.MOTRIX_KEYSTORE_PASSWORD }}
           MOTRIX_KEY_PASSWORD: ${{ secrets.MOTRIX_KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          TOOLS="$ANDROID_HOME/build-tools/36.0.0"
-          mkdir -p dist-release
-
-          UNSIGNED_APK="frontend/src-capacitor/android/app/build/outputs/apk/release/app-release-unsigned.apk"
-          if [ ! -s "$UNSIGNED_APK" ]; then
-            UNSIGNED_APK="frontend/src-capacitor/android/app/build/outputs/apk/release/app-release.apk"
-          fi
-          "$TOOLS/zipalign" -f -v 4 "$UNSIGNED_APK" dist-release/MOTRIX-aligned.apk
-          "$TOOLS/apksigner" sign \
-            --ks "$RUNNER_TEMP/motrix-signing/motrix-release-key.jks" \
-            --ks-key-alias motrix \
-            --ks-pass env:MOTRIX_KEYSTORE_PASSWORD \
-            --key-pass env:MOTRIX_KEY_PASSWORD \
-            --out dist-release/MOTRIX-oficial.apk \
-            dist-release/MOTRIX-aligned.apk
-          rm dist-release/MOTRIX-aligned.apk
-
           AAB_SRC="frontend/src-capacitor/android/app/build/outputs/bundle/release/app-release.aab"
-          cp "$AAB_SRC" dist-release/MOTRIX-oficial.aab
+          test -s "$AAB_SRC"
+          mkdir -p dist-aab
+          cp "$AAB_SRC" dist-aab/MOTRIX-oficial.aab
           jarsigner -verbose -sigalg SHA256withRSA -digestalg SHA-256 \
             -keystore "$RUNNER_TEMP/motrix-signing/motrix-release-key.jks" \
             -storepass "$MOTRIX_KEYSTORE_PASSWORD" \
             -keypass "$MOTRIX_KEY_PASSWORD" \
-            dist-release/MOTRIX-oficial.aab motrix
+            dist-aab/MOTRIX-oficial.aab motrix
+          jarsigner -verify -verbose -certs dist-aab/MOTRIX-oficial.aab >/dev/null
+          sha256sum dist-aab/MOTRIX-oficial.aab > dist-aab/MOTRIX-oficial.aab.sha256
 
-      - name: Subir artefactos APK y AAB
+      - name: Subir AAB oficial para descargar
         uses: actions/upload-artifact@v4
         with:
-          name: MOTRIX-Oficial-APK-AAB
+          name: MOTRIX-AAB-Oficial
           path: |
-            dist-release/MOTRIX-oficial.apk
-            dist-release/MOTRIX-oficial.aab
+            dist-aab/MOTRIX-oficial.aab
+            dist-aab/MOTRIX-oficial.aab.sha256
           if-no-files-found: error
           retention-days: 30
