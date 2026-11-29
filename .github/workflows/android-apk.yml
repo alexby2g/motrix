@@ -63,7 +63,7 @@ jobs:
           VITE_MOTRIX_MAP_PROVIDER: native
         run: |
           npx quasar build -m capacitor -T android --skip-pkg
-          npx cap sync android
+          npx --prefix src-capacitor cap sync android
 
       - name: Preparar keystore oficial
         shell: bash
