@@ -1,4 +1,4 @@
-name: Build MOTRIX Android APK
+name: Build MOTRIX Android APK & AAB
 
 on:
   workflow_dispatch:
@@ -18,7 +18,7 @@ concurrency:
 
 jobs:
   build-apk:
-    name: Compilar APK Android
+    name: Compilar APK y AAB Android
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
@@ -227,7 +227,7 @@ jobs:
         working-directory: frontend/src-capacitor
         run: npm run firebase:check
 
-      - name: Compilar APK debug instalable
+      - name: Compilar APK Debug y AAB Release
         working-directory: frontend/src-capacitor/android
         shell: bash
         run: |
@@ -236,7 +236,7 @@ jobs:
           for intento in 1 2 3; do
             echo "Intento Gradle ${intento}/3"
 
-            if ./gradlew assembleDebug --stacktrace; then
+            if ./gradlew assembleDebug bundleRelease --stacktrace; then
               exit 0
             fi
 
@@ -249,13 +249,19 @@ jobs:
             sleep 12
           done
 
-      - name: Verificar APK Android antes de publicar
+      - name: Verificar archivos compilados antes de publicar
         shell: bash
         run: |
           APK=frontend/src-capacitor/android/app/build/outputs/apk/debug/app-debug.apk
+          AAB=frontend/src-capacitor/android/app/build/outputs/bundle/release/app-release.aab
 
           if [ ! -f "$APK" ]; then
             echo "No se generó el APK esperado."
+            exit 1
+          fi
+
+          if [ ! -f "$AAB" ]; then
+            echo "No se generó el AAB esperado para Google Play."
             exit 1
           fi
 
@@ -273,20 +279,31 @@ jobs:
             | grep -q 'android.permission.POST_NOTIFICATIONS' \
             || { echo "El APK no contiene POST_NOTIFICATIONS."; exit 1; }
 
-          echo "APK verificado: PushNotifications + Firebase + permiso Android OK."
+          echo "APK y AAB verificados con éxito."
 
-      - name: Preparar APK final
+      - name: Preparar artefactos finales
         shell: bash
         run: |
-          mkdir -p dist-apk
+          mkdir -p dist-builds
           cp \
             frontend/src-capacitor/android/app/build/outputs/apk/debug/app-debug.apk \
-            dist-apk/MOTRIX-Android-debug.apk
+            dist-builds/MOTRIX-Android-debug.apk
+          cp \
+            frontend/src-capacitor/android/app/build/outputs/bundle/release/app-release.aab \
+            dist-builds/MOTRIX-Android-GooglePlay.aab
 
       - name: Publicar APK como artefacto
         uses: actions/upload-artifact@v4
         with:
           name: MOTRIX-Android-APK
-          path: dist-apk/MOTRIX-Android-debug.apk
+          path: dist-builds/MOTRIX-Android-debug.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publicar AAB para Google Play como artefacto
+        uses: actions/upload-artifact@v4
+        with:
+          name: MOTRIX-Android-GooglePlay-AAB
+          path: dist-builds/MOTRIX-Android-GooglePlay.aab
           if-no-files-found: error
           retention-days: 30
