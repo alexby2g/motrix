@@ -1,4 +1,4 @@
-name: MOTRIX - AAB Oficial Google Play
+name: MOTRIX - AAB y APK Oficial Google Play
 
 on:
   pull_request:
@@ -19,7 +19,7 @@ concurrency:
 
 jobs:
   android-aab:
-    name: Compilar MOTRIX AAB Oficial
+    name: Compilar MOTRIX AAB y APK Oficial
     runs-on: ubuntu-latest
     timeout-minutes: 50
 
@@ -151,7 +151,7 @@ jobs:
           keytool -list -keystore "$RUNNER_TEMP/motrix-signing/motrix-release-key.jks" -storepass "$MOTRIX_KEYSTORE_PASSWORD" -alias motrix >/dev/null
           echo "Clave de firma verificada"
 
-      - name: Compilar AAB Release oficial para Google Play
+      - name: Compilar AAB y APK Release oficial
         working-directory: frontend/src-capacitor/android
         shell: bash
         env:
@@ -160,9 +160,9 @@ jobs:
           MOTRIX_GOOGLE_MAPS_ANDROID_KEY: ${{ secrets.MOTRIX_GOOGLE_MAPS_ANDROID_KEY }}
         run: |
           chmod +x gradlew
-          ./gradlew bundleRelease --stacktrace
+          ./gradlew assembleRelease bundleRelease --stacktrace
 
-      - name: Firmar y verificar AAB oficial
+      - name: Firmar y verificar AAB y APK oficiales
         shell: bash
         env:
           MOTRIX_KEYSTORE_PASSWORD: ${{ secrets.MOTRIX_KEYSTORE_PASSWORD }}
@@ -170,8 +170,12 @@ jobs:
         run: |
           set -euo pipefail
           AAB=frontend/src-capacitor/android/app/build/outputs/bundle/release/app-release.aab
+          APK=frontend/src-capacitor/android/app/build/outputs/apk/release/app-release-unsigned.apk
+          TOOLS="$ANDROID_HOME/build-tools/36.0.0"
           test -s "$AAB"
+          test -s "$APK"
           mkdir -p dist-play
+
           cp "$AAB" dist-play/MOTRIX-GooglePlay-1.1.75.aab
           jarsigner -verbose -sigalg SHA256withRSA -digestalg SHA-256 \
             -keystore "$RUNNER_TEMP/motrix-signing/motrix-release-key.jks" \
@@ -179,15 +183,27 @@ jobs:
             -keypass "$MOTRIX_KEY_PASSWORD" \
             dist-play/MOTRIX-GooglePlay-1.1.75.aab motrix
           jarsigner -verify -verbose -certs dist-play/MOTRIX-GooglePlay-1.1.75.aab >/dev/null
-          sha256sum dist-play/MOTRIX-GooglePlay-1.1.75.aab > dist-play/MOTRIX-GooglePlay-1.1.75.aab.sha256
-          echo "AAB oficial firmado y verificado para Google Play"
 
-      - name: Publicar AAB para Google Play
+          "$TOOLS/zipalign" -f -v 4 "$APK" dist-play/MOTRIX-aligned.apk
+          "$TOOLS/apksigner" sign \
+            --ks "$RUNNER_TEMP/motrix-signing/motrix-release-key.jks" \
+            --ks-key-alias motrix \
+            --ks-pass env:MOTRIX_KEYSTORE_PASSWORD \
+            --key-pass env:MOTRIX_KEY_PASSWORD \
+            --out dist-play/MOTRIX-GooglePlay-1.1.75.apk \
+            dist-play/MOTRIX-aligned.apk
+          rm dist-play/MOTRIX-aligned.apk
+
+          sha256sum dist-play/MOTRIX-GooglePlay-1.1.75.aab dist-play/MOTRIX-GooglePlay-1.1.75.apk > dist-play/checksums.sha256
+          echo "AAB y APK oficiales firmados y verificados"
+
+      - name: Publicar AAB y APK para Google Play y pruebas
         uses: actions/upload-artifact@v4
         with:
-          name: MOTRIX-Android-AAB-GooglePlay-1.1.75
+          name: MOTRIX-Android-AAB-APK-1.1.75
           path: |
             dist-play/MOTRIX-GooglePlay-1.1.75.aab
-            dist-play/MOTRIX-GooglePlay-1.1.75.aab.sha256
+            dist-play/MOTRIX-GooglePlay-1.1.75.apk
+            dist-play/checksums.sha256
           if-no-files-found: error
           retention-days: 30
