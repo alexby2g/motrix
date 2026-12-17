@@ -86,7 +86,7 @@ public class LocationForegroundService extends Service implements LocationListen
             PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0)
         );
         return new NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(getApplicationInfo().icon)
+            .setSmallIcon(android.R.drawable.ic_menu_mylocation)
             .setContentTitle("MOTRIX: ubicación activa")
             .setContentText("Compartiendo tu ubicación para recibir solicitudes y seguir tus viajes.")
             .setOngoing(true)
