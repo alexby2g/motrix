@@ -10,7 +10,6 @@ use Illuminate\Support\Facades\DB;
 
 class AsignacionConductorService
 {
-    private const RADIO_MAXIMO_KM = 4.0;
     private const MINUTOS_CONEXION_VALIDA = 3;
     private const MINUTOS_BLOQUEO_RECHAZO = 15;
     private const SEGUNDOS_RESPUESTA_CONDUCTOR = 30;
@@ -65,10 +64,6 @@ class AsignacionConductorService
 
             $latitud = (float) $solicitud->latitud_origen;
             $longitud = (float) $solicitud->longitud_origen;
-            $caja = $this->cajaBusqueda(
-                $latitud,
-                $longitud
-            );
             $conexionMinima = Carbon::now('UTC')
                 ->subMinutes(self::MINUTOS_CONEXION_VALIDA)
                 ->format('Y-m-d H:i:s');
@@ -109,20 +104,6 @@ class AsignacionConductorService
                 })
                 ->whereNotNull('mototaxistas.latitud')
                 ->whereNotNull('mototaxistas.longitud')
-                ->whereBetween(
-                    'mototaxistas.latitud',
-                    [
-                        $caja['lat_min'],
-                        $caja['lat_max'],
-                    ]
-                )
-                ->whereBetween(
-                    'mototaxistas.longitud',
-                    [
-                        $caja['lng_min'],
-                        $caja['lng_max'],
-                    ]
-                )
                 ->whereNotNull('mototaxistas.ultima_conexion')
                 ->where('mototaxistas.ultima_conexion', '>=', $conexionMinima)
                 ->when($excluidos, function ($query) use ($excluidos) {
@@ -160,13 +141,6 @@ class AsignacionConductorService
                                 });
                         });
                 })
-                ->whereRaw(
-                    "$formula <= ?",
-                    array_merge(
-                        $bindingsDistancia,
-                        [self::RADIO_MAXIMO_KM]
-                    )
-                )
                 ->orderByRaw(
                     "$formula ASC",
                     $bindingsDistancia
@@ -254,10 +228,6 @@ class AsignacionConductorService
 
             $latitud = (float) $conductor->latitud;
             $longitud = (float) $conductor->longitud;
-            $caja = $this->cajaBusqueda(
-                $latitud,
-                $longitud
-            );
             $formula = $this->formulaHaversine(
                 'latitud_origen',
                 'longitud_origen'
@@ -274,32 +244,11 @@ class AsignacionConductorService
                 ->whereIn('estado', ['Pendiente', 'Buscando conductor'])
                 ->whereNotNull('latitud_origen')
                 ->whereNotNull('longitud_origen')
-                ->whereBetween(
-                    'latitud_origen',
-                    [
-                        $caja['lat_min'],
-                        $caja['lat_max'],
-                    ]
-                )
-                ->whereBetween(
-                    'longitud_origen',
-                    [
-                        $caja['lng_min'],
-                        $caja['lng_max'],
-                    ]
-                )
                 ->where(function ($query) use ($ahoraUtc) {
                     $query
                         ->whereNull('expira_en')
                         ->orWhere('expira_en', '>', $ahoraUtc);
                 })
-                ->whereRaw(
-                    "$formula <= ?",
-                    array_merge(
-                        $bindingsDistancia,
-                        [self::RADIO_MAXIMO_KM]
-                    )
-                )
                 ->orderByRaw(
                     "$formula ASC",
                     $bindingsDistancia
@@ -575,41 +524,6 @@ class AsignacionConductorService
     public function olvidarRechazos(int $solicitudId): void
     {
         Cache::forget($this->claveRechazos($solicitudId));
-    }
-
-    private function cajaBusqueda(
-        float $latitud,
-        float $longitud
-    ): array {
-        $deltaLatitud =
-            self::RADIO_MAXIMO_KM / 111.32;
-
-        $cosLatitud = max(
-            abs(
-                cos(
-                    deg2rad($latitud)
-                )
-            ),
-            0.10
-        );
-
-        $deltaLongitud =
-            self::RADIO_MAXIMO_KM
-            / (
-                111.32
-                * $cosLatitud
-            );
-
-        return [
-            'lat_min' =>
-                $latitud - $deltaLatitud,
-            'lat_max' =>
-                $latitud + $deltaLatitud,
-            'lng_min' =>
-                $longitud - $deltaLongitud,
-            'lng_max' =>
-                $longitud + $deltaLongitud,
-        ];
     }
 
     private function formulaHaversine(
