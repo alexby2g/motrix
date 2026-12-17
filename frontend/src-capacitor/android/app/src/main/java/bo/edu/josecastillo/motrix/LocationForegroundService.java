@@ -43,6 +43,8 @@ public class LocationForegroundService extends Service implements LocationListen
     public void onCreate() {
         super.onCreate();
         locationManager = (LocationManager) getSystemService(LOCATION_SERVICE);
+        token = getSharedPreferences("motrix_location", MODE_PRIVATE).getString(EXTRA_TOKEN, "");
+        apiUrl = getSharedPreferences("motrix_location", MODE_PRIVATE).getString(EXTRA_API_URL, "");
         createNotificationChannel();
     }
 
@@ -50,6 +52,7 @@ public class LocationForegroundService extends Service implements LocationListen
     public int onStartCommand(Intent intent, int flags, int startId) {
         if (intent != null && ACTION_STOP.equals(intent.getAction())) {
             stopTracking();
+            getSharedPreferences("motrix_location", MODE_PRIVATE).edit().clear().apply();
             stopForeground(true);
             stopSelf();
             return START_NOT_STICKY;
@@ -67,6 +70,10 @@ public class LocationForegroundService extends Service implements LocationListen
             return START_NOT_STICKY;
         }
 
+        getSharedPreferences("motrix_location", MODE_PRIVATE).edit()
+            .putString(EXTRA_TOKEN, token)
+            .putString(EXTRA_API_URL, apiUrl)
+            .apply();
         startForeground(NOTIFICATION_ID, buildNotification());
         startTracking();
         return START_STICKY;
