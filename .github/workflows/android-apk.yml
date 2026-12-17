@@ -180,7 +180,7 @@ jobs:
             --out dist-release/MOTRIX-1.1.76.apk \
             dist-release/MOTRIX-aligned.apk
           rm dist-release/MOTRIX-aligned.apk
-          "$TOOLS/apksigner" verify --verbose --print-certs dist-release/MOTRIX-18nov.apk >/dev/null
+          "$TOOLS/apksigner" verify --verbose --print-certs dist-release/MOTRIX-1.1.76.apk >/dev/null
 
           AAB_SRC="frontend/src-capacitor/android/app/build/outputs/bundle/release/app-release.aab"
           cp "$AAB_SRC" dist-release/MOTRIX-1.1.76.aab
@@ -188,17 +188,17 @@ jobs:
             -keystore "$RUNNER_TEMP/motrix-signing/motrix-release-key.jks" \
             -storepass "$MOTRIX_KEYSTORE_PASSWORD" \
             -keypass "$MOTRIX_KEY_PASSWORD" \
-            dist-release/MOTRIX-18nov.aab motrix
-          jarsigner -verify -verbose -certs dist-release/MOTRIX-18nov.aab >/dev/null
-          sha256sum dist-release/MOTRIX-18nov.apk dist-release/MOTRIX-18nov.aab > dist-release/checksums.sha256
+            dist-release/MOTRIX-1.1.76.aab motrix
+          jarsigner -verify -verbose -certs dist-release/MOTRIX-1.1.76.aab >/dev/null
+          sha256sum dist-release/MOTRIX-1.1.76.apk dist-release/MOTRIX-1.1.76.aab > dist-release/checksums.sha256
 
       - name: Subir APK y AAB para descargar
         uses: actions/upload-artifact@v4
         with:
           name: MOTRIX-1.1.76-APK-AAB
           path: |
-            dist-release/MOTRIX-18nov.apk
-            dist-release/MOTRIX-18nov.aab
+            dist-release/MOTRIX-1.1.76.apk
+            dist-release/MOTRIX-1.1.76.aab
             dist-release/checksums.sha256
           if-no-files-found: error
           retention-days: 30
