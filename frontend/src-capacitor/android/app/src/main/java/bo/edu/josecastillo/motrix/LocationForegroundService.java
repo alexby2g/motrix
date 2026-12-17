@@ -117,16 +117,24 @@ public class LocationForegroundService extends Service implements LocationListen
             return;
         }
         try {
-            if (locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
-                locationManager.requestLocationUpdates(LocationManager.GPS_PROVIDER, 12000L, 10f, this, Looper.getMainLooper());
+            String provider = fine && locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER)
+                ? LocationManager.GPS_PROVIDER
+                : LocationManager.NETWORK_PROVIDER;
+            if (locationManager.isProviderEnabled(provider)) {
+                locationManager.requestLocationUpdates(
+                    provider,
+                    fine ? 12000L : 20000L,
+                    fine ? 10f : 30f,
+                    this,
+                    Looper.getMainLooper()
+                );
                 requesting = true;
-            } else if (locationManager.isProviderEnabled(LocationManager.NETWORK_PROVIDER)) {
-                locationManager.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 15000L, 20f, this, Looper.getMainLooper());
-                requesting = true;
+                Location last = locationManager.getLastKnownLocation(provider);
+                if (last != null) onLocationChanged(last);
+            } else {
+                stopSelf();
             }
-            Location last = locationManager.getLastKnownLocation(fine ? LocationManager.GPS_PROVIDER : LocationManager.NETWORK_PROVIDER);
-            if (last != null) onLocationChanged(last);
-        } catch (SecurityException error) {
+        } catch (SecurityException | IllegalArgumentException error) {
             stopSelf();
         }
     }
