@@ -709,6 +709,7 @@ import Pusher from 'pusher-js'
 import { api } from '../boot/axios.js'
 import { echoOptions } from '../config/runtime.js'
 import { inicializarPushMotrix, desregistrarPushMotrix } from '../services/pushNotifications.js'
+import { detenerUbicacionEnSegundoPlano } from '../services/backgroundLocation.js'
 window.Pusher = Pusher
 
 const $q = useQuasar()
@@ -2279,6 +2280,7 @@ async function cerrarSesion() {
   cerrandoSesion.value = true
 
   try {
+    await detenerUbicacionEnSegundoPlano()
     await desregistrarPushMotrix()
     await api.post('/auth/logout')
   } catch (error) {

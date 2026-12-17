@@ -1578,6 +1578,7 @@ import Pusher from 'pusher-js'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import { api } from '../../boot/axios.js'
+import { iniciarUbicacionEnSegundoPlano, detenerUbicacionEnSegundoPlano } from '../../services/backgroundLocation.js'
 import { BROADCAST_AUTH_URL, echoOptions } from '../../config/runtime.js'
 window.Pusher = Pusher
 
@@ -3102,6 +3103,11 @@ const refrescarOperacion = async () => {
     await cargarMototaxista()
     await obtenerViajeActivo()
     await cargarSolicitudesDisponibles()
+    if (disponible.value || tieneViajeActivo.value) {
+      await iniciarUbicacionEnSegundoPlano()
+    } else {
+      await detenerUbicacionEnSegundoPlano()
+    }
     ultimaSincronizacionOperacion = Date.now()
   } finally {
     refrescoOperacionEnCurso = false
@@ -3769,6 +3775,7 @@ onMounted(async () => {
 })
 
 onBeforeUnmount(() => {
+  // El servicio nativo continúa compartiendo ubicación al minimizar o cambiar de pantalla.
   detenerSeguimientoGPS()
   destruirMapaNavegacion()
   desconectarWebsocket()

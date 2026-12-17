@@ -1,10 +1,11 @@
-name: MOTRIX - APK y AAB desde 18 Nov
+name: MOTRIX - APK y AAB de la rama seleccionada
 
 on:
   push:
     branches:
       - main
       - feat/motrix-mobile-map-chat-20261117
+      - fix/asignacion-y-segundo-plano
   workflow_dispatch:
 
 concurrency:
@@ -17,10 +18,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 50
     steps:
-      - name: Obtener codigo de la rama del 18 de noviembre
+      - name: Obtener el codigo exacto que disparo la compilacion
         uses: actions/checkout@v4
         with:
-          ref: feat/motrix-mobile-map-chat-20261117
+          ref: ${{ github.ref }}
 
       - name: Preparar Node.js
         uses: actions/setup-node@v4
@@ -149,8 +150,8 @@ jobs:
         working-directory: frontend/src-capacitor/android
         shell: bash
         env:
-          MOTRIX_VERSION_CODE: '100075'
-          MOTRIX_VERSION_NAME: '1.1.75'
+          MOTRIX_VERSION_CODE: '100076'
+          MOTRIX_VERSION_NAME: '1.1.76'
           MOTRIX_GOOGLE_MAPS_ANDROID_KEY: ${{ secrets.MOTRIX_GOOGLE_MAPS_ANDROID_KEY }}
         run: |
           chmod +x gradlew
@@ -176,28 +177,28 @@ jobs:
             --ks-key-alias motrix \
             --ks-pass env:MOTRIX_KEYSTORE_PASSWORD \
             --key-pass env:MOTRIX_KEY_PASSWORD \
-            --out dist-release/MOTRIX-18nov.apk \
+            --out dist-release/MOTRIX-1.1.76.apk \
             dist-release/MOTRIX-aligned.apk
           rm dist-release/MOTRIX-aligned.apk
-          "$TOOLS/apksigner" verify --verbose --print-certs dist-release/MOTRIX-18nov.apk >/dev/null
+          "$TOOLS/apksigner" verify --verbose --print-certs dist-release/MOTRIX-1.1.76.apk >/dev/null
 
           AAB_SRC="frontend/src-capacitor/android/app/build/outputs/bundle/release/app-release.aab"
-          cp "$AAB_SRC" dist-release/MOTRIX-18nov.aab
+          cp "$AAB_SRC" dist-release/MOTRIX-1.1.76.aab
           jarsigner -verbose -sigalg SHA256withRSA -digestalg SHA-256 \
             -keystore "$RUNNER_TEMP/motrix-signing/motrix-release-key.jks" \
             -storepass "$MOTRIX_KEYSTORE_PASSWORD" \
             -keypass "$MOTRIX_KEY_PASSWORD" \
-            dist-release/MOTRIX-18nov.aab motrix
-          jarsigner -verify -verbose -certs dist-release/MOTRIX-18nov.aab >/dev/null
-          sha256sum dist-release/MOTRIX-18nov.apk dist-release/MOTRIX-18nov.aab > dist-release/checksums.sha256
+            dist-release/MOTRIX-1.1.76.aab motrix
+          jarsigner -verify -verbose -certs dist-release/MOTRIX-1.1.76.aab >/dev/null
+          sha256sum dist-release/MOTRIX-1.1.76.apk dist-release/MOTRIX-1.1.76.aab > dist-release/checksums.sha256
 
       - name: Subir APK y AAB para descargar
         uses: actions/upload-artifact@v4
         with:
-          name: MOTRIX-18Nov-APK-AAB
+          name: MOTRIX-1.1.76-APK-AAB
           path: |
-            dist-release/MOTRIX-18nov.apk
-            dist-release/MOTRIX-18nov.aab
+            dist-release/MOTRIX-1.1.76.apk
+            dist-release/MOTRIX-1.1.76.aab
             dist-release/checksums.sha256
           if-no-files-found: error
           retention-days: 30
