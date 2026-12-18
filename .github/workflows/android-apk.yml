@@ -7,6 +7,7 @@ on:
       - release-piloto-motrix
       - pruebas-firebase-motrix
       - fix/motrix-18nov-asignacion-mapas-cancelacion
+      - fix/motrix-18nov-segundo-plano-asignacion
     paths:
       - 'frontend/**'
       - '.github/workflows/android-apk.yml'
@@ -28,8 +29,8 @@ jobs:
       - name: Configurar version MOTRIX
         shell: bash
         run: |
-          echo "MOTRIX_VERSION_CODE=$((100000 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
-          echo "MOTRIX_VERSION_NAME=1.1.${GITHUB_RUN_NUMBER}" >> "$GITHUB_ENV"
+          echo "MOTRIX_VERSION_CODE=100077" >> "$GITHUB_ENV"
+          echo "MOTRIX_VERSION_NAME=1.1.77" >> "$GITHUB_ENV"
       - name: Descargar repositorio
         uses: actions/checkout@v4
 
