@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - fix/motrix-18nov-asignacion-background-routes
+      - fix/motrix-18nov-asignacion-mapas-cancelacion
     paths:
       - 'backend/**'
       - '.github/workflows/backend-tests.yml'
