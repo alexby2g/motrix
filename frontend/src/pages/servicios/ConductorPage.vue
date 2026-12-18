@@ -137,8 +137,12 @@
         <div class="motrix-driver-map-controls">
           <q-btn round unelevated icon="bug_report" color="white" text-color="green-9"
             aria-label="Diagnóstico de Google Maps" @click="mostrarDiagnosticoConductor" />
+          <q-btn round unelevated :icon="seguimientoAutomaticoMapa ? 'gps_fixed' : 'gps_off'"
+            :color="seguimientoAutomaticoMapa ? 'positive' : 'grey-7'" text-color="white"
+            :aria-label="seguimientoAutomaticoMapa ? 'Seguimiento automático activado' : 'Seguimiento automático pausado'"
+            @click="alternarSeguimientoMapa" />
           <q-btn round unelevated icon="my_location" color="white" text-color="green-9"
-            aria-label="Centrar mapa" @click="centrarMapaNavegacion" />
+            aria-label="Volver a seguir mi ubicación" @click="centrarMapaNavegacion" />
           <q-btn v-if="!esAppNativa" round unelevated icon="layers" color="white" text-color="green-9"
             :loading="cambiandoMapa" :aria-label="usarMapaAlternativo ? 'Usar Google Maps' : 'Usar mapa alternativo'"
             @click="cambiarProveedorMapaConductor" />
@@ -2001,6 +2005,7 @@ const navegacionCargando = ref(false)
 const navegacionDistanciaKm = ref(0)
 const navegacionDuracionMin = ref(0)
 const navegacionError = ref(null)
+const seguimientoAutomaticoMapa = ref(true)
 
 let gpsWatchId = null
 let intervaloActualizacion = null
@@ -2020,6 +2025,7 @@ let mapaNavegacion = null
 // Se encuadra una sola vez al crear el mapa. El GPS y las rutas nunca
 // interrumpen los gestos de zoom o desplazamiento del conductor.
 let vistaNavegacionCentrada = false
+let ultimaCamaraConductor = null
 let inicializacionMapaNavegacion = null
 let generacionMapaNavegacion = 0
 let temporizadorMapaConductor = null
@@ -2502,6 +2508,8 @@ const destruirMapaNavegacion = () => {
 
   mapaNavegacion = null
   vistaNavegacionCentrada = false
+  ultimaCamaraConductor = null
+  seguimientoAutomaticoMapa.value = true
   marcadorConductor = null
   marcadorOrigenViaje = null
   marcadorDestinoViaje = null
@@ -2724,10 +2732,20 @@ const actualizarMapaNavegacion = async (forzarRuta = false) => {
 
   colocarMarcadoresFijos()
   actualizarMarcadorConductor()
-  // No restablecer la cámara cada 2-3 segundos cuando llega nuevo GPS.
   if (!vistaNavegacionCentrada) {
     vistaNavegacionCentrada = true
     ajustarVistaMapaNavegacion()
+  } else if (seguimientoAutomaticoMapa.value) {
+    const ubicacion = obtenerCoordenadasConductor()
+    const cambioSuficiente = ubicacion && (
+      !ultimaCamaraConductor
+      || Math.abs(ubicacion[0] - ultimaCamaraConductor[0]) >= 0.00015
+      || Math.abs(ubicacion[1] - ultimaCamaraConductor[1]) >= 0.00015
+    )
+    if (cambioSuficiente) {
+      mapaNavegacion.setView(ubicacion, 16)
+      ultimaCamaraConductor = [...ubicacion]
+    }
   }
   await calcularRutaNavegacion(forzarRuta)
 }
@@ -2775,6 +2793,9 @@ const inicializarMapaNavegacion = async (forzarRuta = true) => {
       return
     }
     mapaNavegacion = creado.setView([-14.8308, -64.9024], 14)
+    mapaNavegacion.on('dragstart', () => {
+      seguimientoAutomaticoMapa.value = false
+    })
     proveedorMapaConductor.value = mapaNavegacion.isNative ? 'Google Maps Android' : 'Mapa de respaldo'
 
     document.body.classList.toggle('motrix-conductor-google-native', Boolean(mapaNavegacion.isNative))
@@ -2884,13 +2905,27 @@ const mostrarDiagnosticoConductor = async () => {
 }
 
 const centrarMapaNavegacion = async () => {
+  seguimientoAutomaticoMapa.value = true
   if (!mapaNavegacion) {
     await inicializarMapaNavegacion(true)
     return
   }
 
-  ajustarVistaMapaNavegacion()
+  const ubicacion = obtenerCoordenadasConductor()
+  if (ubicacion) {
+    mapaNavegacion.setView(ubicacion, 16)
+    ultimaCamaraConductor = [...ubicacion]
+  } else {
+    ajustarVistaMapaNavegacion()
+  }
   await calcularRutaNavegacion(true)
+}
+
+const alternarSeguimientoMapa = () => {
+  seguimientoAutomaticoMapa.value = !seguimientoAutomaticoMapa.value
+  if (seguimientoAutomaticoMapa.value) {
+    centrarMapaNavegacion()
+  }
 }
 
 const esperar = (milisegundos) => {
