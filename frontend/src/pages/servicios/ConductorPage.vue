@@ -2826,6 +2826,16 @@ const inicializarMapaNavegacion = async (forzarRuta = true) => {
   inicializacionMapaNavegacion = proceso
   try {
     await proceso
+  } catch (error) {
+    console.error('No se pudo inicializar el mapa de navegación:', error)
+    $q.notify({
+      type: 'negative',
+      position: 'top',
+      timeout: 8000,
+      message: esAppNativa
+        ? 'Google Maps no pudo iniciarse. Comprueba conexión, permisos y configuración de Google Maps.'
+        : 'No se pudo cargar el mapa. Intenta nuevamente.'
+    })
   } finally {
     if (inicializacionMapaNavegacion === proceso) {
       inicializacionMapaNavegacion = null
