@@ -106,9 +106,12 @@ jobs:
 
           echo "Keystore MOTRIX reconstruido y verificado."
 
-      - name: Instalar dependencias Quasar
+      - name: Sincronizar lockfile e instalar dependencias Quasar
         working-directory: frontend
-        run: npm ci --no-audit --no-fund
+        shell: bash
+        run: |
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+          npm ci --no-audit --no-fund
 
       - name: Instalar dependencias Capacitor
         working-directory: frontend/src-capacitor
