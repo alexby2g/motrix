@@ -124,7 +124,9 @@ public class LocationForegroundService extends Service implements LocationListen
                 locationManager.requestLocationUpdates(
                     provider,
                     fine ? 12000L : 20000L,
-                    fine ? 10f : 30f,
+                    // Enviar heartbeat incluso detenido: el backend usa ultima_conexion
+                    // para decidir si el conductor sigue disponible para nuevas solicitudes.
+                    0f,
                     this,
                     Looper.getMainLooper()
                 );
