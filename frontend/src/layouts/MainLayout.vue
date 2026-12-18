@@ -2305,6 +2305,7 @@ async function cerrarSesion() {
   cerrandoSesion.value = true
 
   try {
+    await detenerUbicacionEnSegundoPlano()
     await desvincularPushMotrix()
     await api.post('/auth/logout')
   } catch (error) {
