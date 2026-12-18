@@ -6,6 +6,7 @@ on:
     branches:
       - release-piloto-motrix
       - pruebas-firebase-motrix
+      - fix/motrix-18nov-asignacion-mapas-cancelacion
     paths:
       - 'frontend/**'
       - '.github/workflows/android-apk.yml'
