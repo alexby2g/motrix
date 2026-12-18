@@ -1,5 +1,10 @@
 <?php
 
+use App\Events\SolicitudActualizada;
+use App\Models\Solicitud;
+use App\Models\User;
+use App\Services\AsignacionConductorService;
+use App\Services\FcmPushService;
 use App\Services\MotrixSubscriptionAutomationService;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
@@ -180,6 +185,95 @@ Artisan::command(
 )->purpose(
     'Muestra el estado operativo de la automatización de suscripciones MOTRIX'
 );
+
+Artisan::command(
+    'motrix:dispatch-pending-requests',
+    function () {
+        $asignacion = app(AsignacionConductorService::class);
+        $push = app(FcmPushService::class);
+        $procesadas = 0;
+        $asignadas = 0;
+
+        Solicitud::query()
+            ->whereIn('estado', ['Pendiente', 'Buscando conductor'])
+            ->where(function ($query) {
+                $query
+                    ->whereNull('expira_en')
+                    ->orWhere('expira_en', '>', now('UTC'));
+            })
+            ->orderBy('id')
+            ->limit(200)
+            ->pluck('id')
+            ->each(function ($id) use (
+                $asignacion,
+                $push,
+                &$procesadas,
+                &$asignadas
+            ) {
+                $resultado = $asignacion->revisarAsignacionPendiente(
+                    (int) $id
+                );
+                $procesadas++;
+
+                if (
+                    !($resultado['cambio'] ?? false)
+                    || !($resultado['conductor'] ?? null)
+                ) {
+                    return;
+                }
+
+                $solicitud = Solicitud::query()
+                    ->with([
+                        'pasajero.persona',
+                        'mototaxista.persona',
+                        'mototaxista.persona.imagenes',
+                        'mototaxista.sindicato',
+                    ])
+                    ->find((int) $id);
+
+                if (!$solicitud || !$solicitud->mototaxista_id) {
+                    return;
+                }
+
+                $tipo = ($resultado['motivo'] ?? '') === 'conductor_asignado'
+                    ? 'conductor_asignado'
+                    : 'conductor_reasignado';
+
+                broadcast(
+                    new SolicitudActualizada($solicitud, $tipo)
+                )->toOthers();
+
+                $userId = User::query()
+                    ->where('mototaxista_id', $solicitud->mototaxista_id)
+                    ->where('role', 'conductor')
+                    ->value('id');
+
+                $push->sendToUser(
+                    $userId ? (int) $userId : null,
+                    'Nueva solicitud de viaje',
+                    'Tienes 45 segundos para aceptar la solicitud #' . $solicitud->id . '.',
+                    [
+                        'tipo' => $tipo,
+                        'solicitud_id' => $solicitud->id,
+                        'route' => '/conductor',
+                    ]
+                );
+
+                $asignadas++;
+            });
+
+        $this->info("Solicitudes revisadas: {$procesadas}");
+        $this->info("Asignaciones notificadas: {$asignadas}");
+
+        return 0;
+    }
+)->purpose(
+    'Reintenta solicitudes pendientes y notifica asignaciones sin depender de que el pasajero tenga la app abierta'
+);
+
+Schedule::command('motrix:dispatch-pending-requests')
+    ->everyMinute()
+    ->withoutOverlapping(2);
 
 /*
 |--------------------------------------------------------------------------
