@@ -181,7 +181,7 @@ class MotrixSolicitudAsignacionTest extends TestCase
         );
     }
 
-    public function test_si_el_conductor_no_responde_en_30_segundos_se_reasigna_al_siguiente(): void
+    public function test_si_el_conductor_no_responde_en_45_segundos_se_reasigna_al_siguiente(): void
     {
         $inicio = Carbon::create(
             2026,
@@ -226,7 +226,7 @@ class MotrixSolicitudAsignacionTest extends TestCase
             );
 
             Carbon::setTestNow(
-                $inicio->copy()->addSeconds(29)
+                $inicio->copy()->addSeconds(44)
             );
 
             $antesDelTimeout = $servicio
@@ -245,7 +245,7 @@ class MotrixSolicitudAsignacionTest extends TestCase
             ]);
 
             Carbon::setTestNow(
-                $inicio->copy()->addSeconds(31)
+                $inicio->copy()->addSeconds(46)
             );
 
             $despuesDelTimeout = $servicio
@@ -281,7 +281,7 @@ class MotrixSolicitudAsignacionTest extends TestCase
         }
     }
 
-    public function test_panel_conductor_recibe_contador_de_30_segundos_y_reasigna_al_vencer(): void
+    public function test_panel_conductor_recibe_contador_de_45_segundos_y_reasigna_al_vencer(): void
     {
         $inicio = Carbon::create(
             2026,
@@ -340,8 +340,8 @@ class MotrixSolicitudAsignacionTest extends TestCase
 
             $respuesta
                 ->assertJsonPath('0.id', $solicitud->id)
-                ->assertJsonPath('0.segundos_respuesta_total', 30)
-                ->assertJsonPath('0.segundos_respuesta_restantes', 25);
+                ->assertJsonPath('0.segundos_respuesta_total', 45)
+                ->assertJsonPath('0.segundos_respuesta_restantes', 40);
 
             $this->assertNotEmpty(
                 $respuesta->json('0.respuesta_expira_en')
@@ -365,6 +365,69 @@ class MotrixSolicitudAsignacionTest extends TestCase
         } finally {
             Carbon::setTestNow();
         }
+    }
+
+
+    public function test_asigna_al_conductor_mas_cercano_aunque_este_a_mas_de_cuatro_kilometros(): void
+    {
+        $pasajero = $this->crearPasajero();
+        [$conductorCercano] = $this->crearConductor(
+            'Cercano',
+            'Global',
+            'CERCA-001',
+            '70001051'
+        );
+        [$conductorLejano] = $this->crearConductor(
+            'Lejano',
+            'Global',
+            'LEJOS-001',
+            '70001052'
+        );
+
+        // Aproximadamente 8 km del origen: supera el antiguo radio de 4 km.
+        $conductorLejano->latitud = -14.8333000;
+        $conductorLejano->longitud = -64.8260000;
+        $conductorLejano->save();
+
+        $solicitud = $this->crearSolicitud($pasajero, $conductorCercano);
+        $solicitud->mototaxista_id = null;
+        $solicitud->estado = 'Pendiente';
+        $solicitud->save();
+
+        $asignado = app(AsignacionConductorService::class)
+            ->asignarConductorMasCercano($solicitud->id);
+
+        $this->assertNotNull($asignado);
+        $this->assertSame($conductorCercano->id, $asignado->id);
+    }
+
+    public function test_busqueda_global_no_descarta_a_un_conductor_activo_a_mas_de_cuatro_kilometros(): void
+    {
+        $pasajero = $this->crearPasajero();
+        [$conductor] = $this->crearConductor(
+            'Distante',
+            'Global',
+            'DIST-001',
+            '70001053'
+        );
+        $conductor->latitud = -14.8333000;
+        $conductor->longitud = -64.8260000;
+        $conductor->save();
+
+        $solicitud = $this->crearSolicitud($pasajero, $conductor);
+        $solicitud->mototaxista_id = null;
+        $solicitud->estado = 'Pendiente';
+        $solicitud->save();
+
+        $asignado = app(AsignacionConductorService::class)
+            ->asignarConductorMasCercano($solicitud->id);
+
+        $this->assertSame($conductor->id, $asignado?->id);
+        $this->assertDatabaseHas('solicitudes', [
+            'id' => $solicitud->id,
+            'mototaxista_id' => $conductor->id,
+            'estado' => 'Buscando conductor',
+        ]);
     }
 
     private function aceptarLegal(User $usuario): void
