@@ -1165,6 +1165,7 @@
                           <q-tooltip>¿Google Maps está en blanco? Comprobar</q-tooltip>
                         </q-btn>
                         <q-btn
+                          v-if="!esAppNativa"
                           round
                           flat
                           icon="layers"
@@ -1611,6 +1612,7 @@ window.Pusher = Pusher
 
 const $q = useQuasar()
 const router = useRouter()
+const esAppNativa = Boolean(window.__MOTRIX_NATIVE_APP__)
 
 const PASAJERO_ID = Number(
   leerUsuario()?.pasajero_id || 0
@@ -3658,6 +3660,7 @@ async function mostrarDiagnosticoMapa() {
 }
 
 function cambiarProveedorMapa() {
+  if (esAppNativa) return
   alternarMapaAlternativo()
   window.location.reload()
 }
