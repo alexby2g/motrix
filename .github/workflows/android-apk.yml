@@ -204,6 +204,7 @@ jobs:
         env:
           VITE_API_URL: https://backend.motrixbolivia.com/api
           VITE_REVERB_HOST: backend.motrixbolivia.com
+          VITE_MOTRIX_MAP_PROVIDER: native
         run: |
           npx quasar build \
             -m capacitor \
@@ -276,7 +277,13 @@ jobs:
       - name: Compilar APK release
         working-directory: frontend/src-capacitor/android
         shell: bash
+        env:
+          MOTRIX_GOOGLE_MAPS_ANDROID_KEY: ${{ secrets.MOTRIX_GOOGLE_MAPS_ANDROID_KEY }}
         run: |
+          if [ -z "$MOTRIX_GOOGLE_MAPS_ANDROID_KEY" ]; then
+            echo "Falta MOTRIX_GOOGLE_MAPS_ANDROID_KEY en GitHub Actions."
+            exit 1
+          fi
           chmod +x gradlew
 
           for intento in 1 2 3; do
@@ -296,7 +303,13 @@ jobs:
       - name: Compilar AAB Google Play
         working-directory: frontend/src-capacitor/android
         shell: bash
+        env:
+          MOTRIX_GOOGLE_MAPS_ANDROID_KEY: ${{ secrets.MOTRIX_GOOGLE_MAPS_ANDROID_KEY }}
         run: |
+          if [ -z "$MOTRIX_GOOGLE_MAPS_ANDROID_KEY" ]; then
+            echo "Falta MOTRIX_GOOGLE_MAPS_ANDROID_KEY en GitHub Actions."
+            exit 1
+          fi
           chmod +x gradlew
           ./gradlew bundleRelease --stacktrace
 
