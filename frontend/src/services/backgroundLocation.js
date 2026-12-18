@@ -36,7 +36,7 @@ export async function iniciarUbicacionEnSegundoPlano() {
 export async function detenerUbicacionEnSegundoPlano() {
   if (!window?.Capacitor?.isNativePlatform?.()) return false
   if (inicioEnCurso) {
-    try { await inicioEnCurso } catch {}
+    await inicioEnCurso.catch(() => false)
   }
   if (!servicioActivo) return true
 
