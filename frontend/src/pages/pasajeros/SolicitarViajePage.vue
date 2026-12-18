@@ -1165,6 +1165,7 @@
                           <q-tooltip>¿Google Maps está en blanco? Comprobar</q-tooltip>
                         </q-btn>
                         <q-btn
+                          v-if="!esAppNativa"
                           round
                           flat
                           icon="layers"
@@ -1611,6 +1612,7 @@ window.Pusher = Pusher
 
 const $q = useQuasar()
 const router = useRouter()
+const esAppNativa = Boolean(window.__MOTRIX_NATIVE_APP__)
 
 const PASAJERO_ID = Number(
   leerUsuario()?.pasajero_id || 0
@@ -3658,6 +3660,7 @@ async function mostrarDiagnosticoMapa() {
 }
 
 function cambiarProveedorMapa() {
+  if (esAppNativa) return
   alternarMapaAlternativo()
   window.location.reload()
 }
@@ -3752,6 +3755,16 @@ async function inicializarMapa() {
     setTimeout(() => {
       mapa?.invalidateSize()
     }, 200)
+  } catch (error) {
+    console.error('No se pudo inicializar el mapa del pasajero:', error)
+    $q.notify({
+      type: 'negative',
+      position: 'top',
+      timeout: 8000,
+      message: esAppNativa
+        ? 'Google Maps no pudo iniciarse. Comprueba conexión, permisos y configuración de Google Maps.'
+        : 'No se pudo cargar el mapa. Intenta nuevamente.'
+    })
   } finally {
     inicializandoMapa = false
   }

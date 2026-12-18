@@ -7,6 +7,7 @@ on:
       - release-piloto-motrix
       - pruebas-firebase-motrix
       - fix/motrix-18nov-asignacion-mapas-cancelacion
+      - fix/motrix-18nov-asignacion-background-routes
     paths:
       - 'frontend/**'
       - '.github/workflows/android-apk.yml'
@@ -105,9 +106,15 @@ jobs:
 
           echo "Keystore MOTRIX reconstruido y verificado."
 
-      - name: Instalar dependencias Quasar
+      - name: Sincronizar lockfile e instalar dependencias Quasar
         working-directory: frontend
-        run: npm ci --no-audit --no-fund
+        run: |
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+          npm ci --no-audit --no-fund
+
+      - name: Revisar errores de sintaxis y lint del frontend
+        working-directory: frontend
+        run: npm run lint
 
       - name: Instalar dependencias Capacitor
         working-directory: frontend/src-capacitor
@@ -201,6 +208,7 @@ jobs:
         env:
           VITE_API_URL: https://backend.motrixbolivia.com/api
           VITE_REVERB_HOST: backend.motrixbolivia.com
+          VITE_MOTRIX_MAP_PROVIDER: native
         run: |
           npx quasar build \
             -m capacitor \
@@ -273,7 +281,13 @@ jobs:
       - name: Compilar APK release
         working-directory: frontend/src-capacitor/android
         shell: bash
+        env:
+          MOTRIX_GOOGLE_MAPS_ANDROID_KEY: ${{ secrets.MOTRIX_GOOGLE_MAPS_ANDROID_KEY }}
         run: |
+          if [ -z "$MOTRIX_GOOGLE_MAPS_ANDROID_KEY" ]; then
+            echo "Falta MOTRIX_GOOGLE_MAPS_ANDROID_KEY en GitHub Actions."
+            exit 1
+          fi
           chmod +x gradlew
 
           for intento in 1 2 3; do
@@ -293,7 +307,13 @@ jobs:
       - name: Compilar AAB Google Play
         working-directory: frontend/src-capacitor/android
         shell: bash
+        env:
+          MOTRIX_GOOGLE_MAPS_ANDROID_KEY: ${{ secrets.MOTRIX_GOOGLE_MAPS_ANDROID_KEY }}
         run: |
+          if [ -z "$MOTRIX_GOOGLE_MAPS_ANDROID_KEY" ]; then
+            echo "Falta MOTRIX_GOOGLE_MAPS_ANDROID_KEY en GitHub Actions."
+            exit 1
+          fi
           chmod +x gradlew
           ./gradlew bundleRelease --stacktrace
 

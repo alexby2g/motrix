@@ -209,13 +209,18 @@ class MapaNativo {
       marcador.coords = { lat: evento.latitude, lng: evento.longitude }
       marcador.eventos.get('dragend')?.()
     }))
+    // Diferencia los gestos manuales del usuario de los movimientos de cámara
+    // programáticos para permitir seguimiento tipo app de transporte.
+    tarea(instancia.setOnCameraMoveStartedListener((evento) => {
+      if (evento.isGesture) this.eventos.get('dragstart')?.(evento)
+    }))
   }
 
   setView(valor, zoom) {
     tarea(this.instancia.setCamera({
       coordinate: coordenada(valor),
       ...(Number.isFinite(zoom) ? { zoom } : {}),
-      animate: false
+      animate: true
     }))
     return this
   }

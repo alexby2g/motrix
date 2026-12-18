@@ -11,6 +11,7 @@ public class MainActivity extends BridgeActivity {
     public void onCreate(Bundle savedInstanceState) {
         // Registrar antes de crear el bridge de Capacitor.
         registerPlugin(MotrixMapsDiagnosticoPlugin.class);
+        registerPlugin(BackgroundLocationPlugin.class);
         super.onCreate(savedInstanceState);
 
         // Google Maps Android dibuja una vista nativa debajo del WebView.
