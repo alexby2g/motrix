@@ -1,6 +1,7 @@
 import { registerPlugin } from '@capacitor/core'
 import { API_URL } from 'src/config/runtime.js'
 
+// Servicio Android persistente: solo se inicia mientras el conductor está disponible o tiene un viaje activo.
 const BackgroundLocation = registerPlugin('BackgroundLocation')
 
 export async function iniciarUbicacionEnSegundoPlano() {
