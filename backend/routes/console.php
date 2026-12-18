@@ -268,6 +268,12 @@ Artisan::command(
     'Reintenta solicitudes pendientes cada minuto y notifica al conductor asignado'
 );
 
+// Las solicitudes sin conductor o cuyo turno de 45 segundos venció se
+// revisan cada minuto. Requiere que el cron del servidor ejecute schedule:run.
+Schedule::command('motrix:dispatch-pending-requests')
+    ->everyMinute()
+    ->withoutOverlapping(1);
+
 /*
 |--------------------------------------------------------------------------
 | Automatización MOTRIX V5.6
