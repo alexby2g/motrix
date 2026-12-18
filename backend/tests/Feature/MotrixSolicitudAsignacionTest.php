@@ -543,6 +543,38 @@ class MotrixSolicitudAsignacionTest extends TestCase
         ]);
     }
 
+
+    public function test_asigna_a_conductor_activo_sin_coordenadas_si_no_hay_otro_con_gps(): void
+    {
+        $pasajero = $this->crearPasajero();
+        [$conductor] = $this->crearConductor(
+            'Activo',
+            'SinGps',
+            'GPS-NULL-001',
+            '70001091'
+        );
+
+        $conductor->latitud = null;
+        $conductor->longitud = null;
+        $conductor->save();
+
+        $solicitud = $this->crearSolicitud($pasajero, $conductor);
+        $solicitud->mototaxista_id = null;
+        $solicitud->estado = 'Pendiente';
+        $solicitud->save();
+
+        $asignado = app(AsignacionConductorService::class)
+            ->asignarConductorMasCercano($solicitud->id);
+
+        $this->assertNotNull($asignado);
+        $this->assertSame($conductor->id, $asignado->id);
+        $this->assertDatabaseHas('solicitudes', [
+            'id' => $solicitud->id,
+            'mototaxista_id' => $conductor->id,
+            'estado' => 'Buscando conductor',
+        ]);
+    }
+
     private function aceptarLegal(User $usuario): void
     {
         Sanctum::actingAs($usuario);
