@@ -220,7 +220,7 @@ class MapaNativo {
     tarea(this.instancia.setCamera({
       coordinate: coordenada(valor),
       ...(Number.isFinite(zoom) ? { zoom } : {}),
-      animate: false
+      animate: true
     }))
     return this
   }
