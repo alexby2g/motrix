@@ -229,7 +229,7 @@ jobs:
           text = variables.read_text(encoding='utf-8')
           text = re.sub(
               r'minSdkVersion\s*=\s*\d+',
-              'minSdkVersion = 26',
+              'minSdkVersion = 23',
               text
           )
           variables.write_text(text, encoding='utf-8')
