@@ -3523,11 +3523,6 @@ const refrescarOperacion = async () => {
     await cargarMototaxista()
     await obtenerViajeActivo()
     await cargarSolicitudesDisponibles()
-    if (disponible.value || tieneViajeActivo.value) {
-      await iniciarUbicacionEnSegundoPlano()
-    } else {
-      await detenerUbicacionEnSegundoPlano()
-    }
     ultimaSincronizacionOperacion = Date.now()
   } finally {
     refrescoOperacionEnCurso = false
@@ -3577,6 +3572,17 @@ const cambiarDisponibilidad = async (nuevoEstado) => {
       disponible.value = true
       iniciarSeguimientoGPS()
 
+      // Iniciar el servicio nativo una sola vez, después de confirmar
+      // la disponibilidad en el servidor. No depende del refresco periódico.
+      const seguimientoPersistente = await iniciarUbicacionEnSegundoPlano()
+      if (!seguimientoPersistente && window?.Capacitor?.isNativePlatform?.()) {
+        $q.notify({
+          type: 'warning',
+          timeout: 7000,
+          message: 'Quedaste en línea, pero no se pudo activar la ubicación en segundo plano. Revisa los permisos de ubicación.'
+        })
+      }
+
       $q.notify({
         type: 'positive',
         icon: 'wifi',
@@ -3592,6 +3598,7 @@ const cambiarDisponibilidad = async (nuevoEstado) => {
       disponible.value = false
       solicitudes.value = []
       detenerSeguimientoGPS()
+      await detenerUbicacionEnSegundoPlano()
 
       $q.notify({
         type: 'info',
@@ -4193,6 +4200,7 @@ onMounted(async () => {
 
   if (disponible.value || tieneViajeActivo.value) {
     iniciarSeguimientoGPS()
+    await iniciarUbicacionEnSegundoPlano()
   }
 
   if (tieneViajeActivo.value) {
