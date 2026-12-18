@@ -430,6 +430,55 @@ class MotrixSolicitudAsignacionTest extends TestCase
         ]);
     }
 
+
+    public function test_una_actualizacion_gps_en_segundo_plano_reasigna_si_el_conductor_no_responde(): void
+    {
+        $inicio = Carbon::create(2026, 9, 11, 21, 0, 0, 'UTC');
+        Carbon::setTestNow($inicio);
+
+        try {
+            $pasajero = $this->crearPasajero();
+            [$paul, $usuarioPaul] = $this->crearConductor(
+                'Paul',
+                'SegundoPlano',
+                'PAUL-BG-001',
+                '70001061'
+            );
+            [$manuel] = $this->crearConductor(
+                'Manuel',
+                'SegundoPlano',
+                'MANUEL-BG-001',
+                '70001062'
+            );
+
+            $this->aceptarLegal($usuarioPaul);
+            Event::fake();
+
+            $solicitud = $this->crearSolicitud($pasajero, $paul);
+            $servicio = app(AsignacionConductorService::class);
+            $servicio->registrarSeguimientoAsignacion(
+                $solicitud->id,
+                $paul->id
+            );
+
+            Carbon::setTestNow($inicio->copy()->addSeconds(46));
+            Sanctum::actingAs($usuarioPaul);
+
+            $this->patchJson('/api/conductor/ubicacion', [
+                'latitud' => -14.8333000,
+                'longitud' => -64.9000000,
+            ])->assertOk();
+
+            $this->assertDatabaseHas('solicitudes', [
+                'id' => $solicitud->id,
+                'estado' => 'Buscando conductor',
+                'mototaxista_id' => $manuel->id,
+            ]);
+        } finally {
+            Carbon::setTestNow();
+        }
+    }
+
     private function aceptarLegal(User $usuario): void
     {
         Sanctum::actingAs($usuario);
