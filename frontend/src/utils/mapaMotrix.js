@@ -10,7 +10,12 @@ let nativeReady = false
 let loadingPromise = null
 const CLAVE_MAPA_ALTERNATIVO = 'motrix-mapa-alternativo'
 
+function esAppAndroidNativa() {
+  return typeof window !== 'undefined' && Boolean(window.__MOTRIX_NATIVE_APP__)
+}
+
 export function mapaAlternativoActivo() {
+  if (esAppAndroidNativa()) return false
   try {
     return window.localStorage.getItem(CLAVE_MAPA_ALTERNATIVO) === '1'
   } catch {
@@ -19,6 +24,8 @@ export function mapaAlternativoActivo() {
 }
 
 export function alternarMapaAlternativo() {
+  // MOTRIX Android no cambia de proveedor: Google Maps es obligatorio.
+  if (esAppAndroidNativa()) return
   try {
     if (mapaAlternativoActivo()) {
       window.localStorage.removeItem(CLAVE_MAPA_ALTERNATIVO)
@@ -31,21 +38,25 @@ export function alternarMapaAlternativo() {
 }
 
 export function proveedorMapa() {
-  return nativeReady ? 'Google Maps (Android)' : googleReady ? 'Google Maps' : 'OpenStreetMap'
+  if (nativeReady) return 'Google Maps (Android)'
+  if (esAppAndroidNativa()) return 'Google Maps no disponible'
+  return googleReady ? 'Google Maps' : 'OpenStreetMap'
 }
 
 export async function prepararGoogleMaps() {
-  // En la APK de pruebas usamos el mapa web estable mientras se valida
-  // la autorizacion de Google Maps para el paquete .preview y su firma.
-  // No afecta la version oficial ni desactiva el soporte nativo en produccion.
+  // En Android nunca se sustituye Google Maps por Leaflet/OpenStreetMap.
+  if (esAppAndroidNativa()) {
+    if (nativeReady) return true
+    nativeReady = await prepararMapaNativo()
+    if (!nativeReady) {
+      throw new Error('Google Maps no pudo inicializarse en este dispositivo. Revisa la conexión, la clave y los permisos del SDK.')
+    }
+    return true
+  }
   if (import.meta.env.VITE_MOTRIX_MAP_PROVIDER === 'leaflet' || mapaAlternativoActivo()) {
     nativeReady = false
     googleReady = false
     return false
-  }
-  if (typeof window !== 'undefined' && window.__MOTRIX_NATIVE_APP__) {
-    nativeReady = await prepararMapaNativo()
-    return nativeReady
   }
   if (googleReady) return true
   if (!googleKey || typeof window === 'undefined') return Promise.resolve(false)
@@ -75,15 +86,18 @@ export async function prepararGoogleMaps() {
 }
 
 export async function crearMapaMotrix(contenedor, opciones = {}) {
-  if (nativeReady) {
+  if (esAppAndroidNativa()) {
+    if (!nativeReady) {
+      throw new Error('Google Maps Android no está preparado. No se activará un mapa alternativo.')
+    }
     try {
       return await crearMapaNativo(contenedor, opciones)
     } catch (error) {
-      // Si falla la inicializacion nativa, evitar una pantalla vacia.
       console.error('Google Maps Android no pudo inicializarse:', error)
-      nativeReady = false
+      throw error
     }
   }
+  if (nativeReady) return crearMapaNativo(contenedor, opciones)
   return L.map(contenedor, opciones)
 }
 
