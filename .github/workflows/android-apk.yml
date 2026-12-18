@@ -7,6 +7,7 @@ on:
       - release-piloto-motrix
       - pruebas-firebase-motrix
       - fix/motrix-18nov-asignacion-mapas-cancelacion
+      - fix/motrix-18nov-asignacion-background-routes
     paths:
       - 'frontend/**'
       - '.github/workflows/android-apk.yml'
@@ -105,9 +106,11 @@ jobs:
 
           echo "Keystore MOTRIX reconstruido y verificado."
 
-      - name: Instalar dependencias Quasar
+      - name: Sincronizar lockfile e instalar dependencias Quasar
         working-directory: frontend
-        run: npm ci --no-audit --no-fund
+        run: |
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+          npm ci --no-audit --no-fund
 
       - name: Instalar dependencias Capacitor
         working-directory: frontend/src-capacitor
