@@ -479,6 +479,51 @@ class MotrixSolicitudAsignacionTest extends TestCase
         }
     }
 
+
+    public function test_el_conductor_puede_cancelar_y_queda_disponible_nuevamente(): void
+    {
+        $pasajero = $this->crearPasajero();
+        [$conductor, $usuario] = $this->crearConductor(
+            'Conductor',
+            'Cancelacion',
+            'CANCEL-001',
+            '70001071'
+        );
+        $this->aceptarLegal($usuario);
+        Event::fake();
+
+        $solicitud = $this->crearSolicitud($pasajero, $conductor);
+
+        $this->postJson(
+            "/api/conductor/solicitudes/{$solicitud->id}/aceptar"
+        )->assertOk();
+
+        $this->putJson(
+            "/api/conductor/solicitudes/{$solicitud->id}/estado",
+            [
+                'estado' => 'Cancelado',
+                'motivo_cancelacion' => 'Prueba de cancelación',
+            ]
+        )->assertOk();
+
+        $this->assertDatabaseHas('solicitudes', [
+            'id' => $solicitud->id,
+            'estado' => 'Cancelado',
+            'motivo_cancelacion' => 'Prueba de cancelación',
+        ]);
+
+        $this->assertDatabaseHas('mototaxistas', [
+            'id' => $conductor->id,
+            'disponible' => true,
+        ]);
+
+        $this->assertDatabaseHas('servicios', [
+            'id_solicitud' => $solicitud->id,
+            'id_mototaxista' => $conductor->id,
+            'estado' => 'Cancelado',
+        ]);
+    }
+
     private function aceptarLegal(User $usuario): void
     {
         Sanctum::actingAs($usuario);
