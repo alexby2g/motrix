@@ -3755,6 +3755,16 @@ async function inicializarMapa() {
     setTimeout(() => {
       mapa?.invalidateSize()
     }, 200)
+  } catch (error) {
+    console.error('No se pudo inicializar el mapa del pasajero:', error)
+    $q.notify({
+      type: 'negative',
+      position: 'top',
+      timeout: 8000,
+      message: esAppNativa
+        ? 'Google Maps no pudo iniciarse. Comprueba conexión, permisos y configuración de Google Maps.'
+        : 'No se pudo cargar el mapa. Intenta nuevamente.'
+    })
   } finally {
     inicializandoMapa = false
   }
