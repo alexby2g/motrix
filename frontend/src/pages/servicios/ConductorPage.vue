@@ -139,7 +139,7 @@
             aria-label="Diagnóstico de Google Maps" @click="mostrarDiagnosticoConductor" />
           <q-btn round unelevated icon="my_location" color="white" text-color="green-9"
             aria-label="Centrar mapa" @click="centrarMapaNavegacion" />
-          <q-btn round unelevated icon="layers" color="white" text-color="green-9"
+          <q-btn v-if="!esAppNativa" round unelevated icon="layers" color="white" text-color="green-9"
             :loading="cambiandoMapa" :aria-label="usarMapaAlternativo ? 'Usar Google Maps' : 'Usar mapa alternativo'"
             @click="cambiarProveedorMapaConductor" />
         </div>
@@ -1862,6 +1862,7 @@ window.Pusher = Pusher
 
 const $q = useQuasar()
 const router = useRouter()
+const esAppNativa = Boolean(window.__MOTRIX_NATIVE_APP__)
 
 const usuarioAutenticado = (() => {
   try {
@@ -2786,12 +2787,21 @@ const inicializarMapaNavegacion = async (forzarRuta = true) => {
           && !cambiandoMapa.value
           && estadoCargaGoogleMapsNativo() !== 'Calles cargadas por Google Maps'
         ) {
-          await cambiarProveedorMapaConductor()
-          $q.notify({
-            type: 'info',
-            position: 'top',
-            message: 'Google Maps tardó en cargar. Activamos el mapa alternativo.'
-          })
+          if (esAppNativa) {
+            $q.notify({
+              type: 'warning',
+              position: 'top',
+              timeout: 7000,
+              message: 'Google Maps sigue cargando. Comprueba tu conexión y la configuración de Google Maps; MOTRIX no cambiará a otro mapa.'
+            })
+          } else {
+            await cambiarProveedorMapaConductor()
+            $q.notify({
+              type: 'info',
+              position: 'top',
+              message: 'Google Maps tardó en cargar. Activamos el mapa alternativo.'
+            })
+          }
         }
       }, 14000)
     }
@@ -2824,7 +2834,7 @@ const inicializarMapaNavegacion = async (forzarRuta = true) => {
 }
 
 const cambiarProveedorMapaConductor = async () => {
-  if (cambiandoMapa.value) return
+  if (esAppNativa || cambiandoMapa.value) return
   cambiandoMapa.value = true
   try {
     destruirMapaNavegacion()
