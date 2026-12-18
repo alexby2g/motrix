@@ -64,7 +64,7 @@ class MotrixSolicitudAsignacionTest extends TestCase
         }
     }
 
-    public function test_un_segundo_conductor_no_puede_aceptar_una_solicitud_reservada_a_otro(): void
+    public function test_un_segundo_conductor_no_puede_proponer_tarifa_a_una_solicitud_reservada_a_otro(): void
     {
         $pasajero = $this->crearPasajero();
 
@@ -94,7 +94,8 @@ class MotrixSolicitudAsignacionTest extends TestCase
         Sanctum::actingAs($usuarioManuel);
 
         $this->postJson(
-            "/api/conductor/solicitudes/{$solicitud->id}/aceptar"
+            "/api/conductor/solicitudes/{$solicitud->id}/proponer-tarifa",
+            ['precio' => 10]
         )->assertForbidden();
 
         $this->assertDatabaseHas('solicitudes', [
@@ -111,7 +112,7 @@ class MotrixSolicitudAsignacionTest extends TestCase
         $this->assertDatabaseCount('servicios', 0);
     }
 
-    public function test_despues_de_aceptar_el_conductor_asignado_otro_conductor_no_puede_tomar_el_viaje(): void
+    public function test_despues_de_enviar_una_oferta_otro_conductor_no_puede_proponer_tarifa(): void
     {
         $pasajero = $this->crearPasajero();
 
@@ -142,29 +143,26 @@ class MotrixSolicitudAsignacionTest extends TestCase
         Sanctum::actingAs($usuarioPaul);
 
         $this->postJson(
-            "/api/conductor/solicitudes/{$solicitud->id}/aceptar"
+            "/api/conductor/solicitudes/{$solicitud->id}/proponer-tarifa",
+            ['precio' => 12]
         )->assertOk();
 
         $this->assertDatabaseHas('solicitudes', [
             'id' => $solicitud->id,
-            'estado' => 'Aceptado',
+            'estado' => 'Oferta enviada',
             'mototaxista_id' => $paul->id,
-        ]);
-
-        $this->assertDatabaseHas('servicios', [
-            'id_solicitud' => $solicitud->id,
-            'id_mototaxista' => $paul->id,
         ]);
 
         Sanctum::actingAs($usuarioManuel);
 
         $this->postJson(
-            "/api/conductor/solicitudes/{$solicitud->id}/aceptar"
+            "/api/conductor/solicitudes/{$solicitud->id}/proponer-tarifa",
+            ['precio' => 15]
         )->assertForbidden();
 
         $this->assertDatabaseHas('solicitudes', [
             'id' => $solicitud->id,
-            'estado' => 'Aceptado',
+            'estado' => 'Oferta enviada',
             'mototaxista_id' => $paul->id,
         ]);
 
@@ -348,7 +346,7 @@ class MotrixSolicitudAsignacionTest extends TestCase
             );
 
             Carbon::setTestNow(
-                $inicio->copy()->addSeconds(31)
+                $inicio->copy()->addSeconds(46)
             );
 
             $this->getJson(
@@ -483,21 +481,42 @@ class MotrixSolicitudAsignacionTest extends TestCase
     public function test_el_conductor_puede_cancelar_y_queda_disponible_nuevamente(): void
     {
         $pasajero = $this->crearPasajero();
-        [$conductor, $usuario] = $this->crearConductor(
+        [$conductor, $usuarioConductor] = $this->crearConductor(
             'Conductor',
             'Cancelacion',
             'CANCEL-001',
             '70001071'
         );
-        $this->aceptarLegal($usuario);
+        $usuarioPasajero = User::factory()->create([
+            'name' => 'Pasajero Prueba',
+            'nickname' => '70001001',
+            'email' => 'pasajero.cancelacion@motrix.test',
+            'role' => 'pasajero',
+            'mototaxista_id' => null,
+            'pasajero_id' => $pasajero->id,
+            'persona_id' => $pasajero->id_persona,
+            'federacion_id' => null,
+            'sindicato_id' => null,
+        ]);
+
+        $this->aceptarLegal($usuarioConductor);
+        $this->aceptarLegal($usuarioPasajero);
         Event::fake();
 
         $solicitud = $this->crearSolicitud($pasajero, $conductor);
 
+        Sanctum::actingAs($usuarioConductor);
         $this->postJson(
-            "/api/conductor/solicitudes/{$solicitud->id}/aceptar"
+            "/api/conductor/solicitudes/{$solicitud->id}/proponer-tarifa",
+            ['precio' => 12]
         )->assertOk();
 
+        Sanctum::actingAs($usuarioPasajero);
+        $this->postJson(
+            "/api/pasajero/solicitudes/{$solicitud->id}/oferta/aceptar"
+        )->assertOk();
+
+        Sanctum::actingAs($usuarioConductor);
         $this->putJson(
             "/api/conductor/solicitudes/{$solicitud->id}/estado",
             [
