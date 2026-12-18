@@ -172,7 +172,7 @@ class MotrixSolicitudAsignacionTest extends TestCase
         ]);
 
         $this->assertSame(
-            1,
+            0,
             (int) DB::table('servicios')
                 ->where('id_solicitud', $solicitud->id)
                 ->count()
