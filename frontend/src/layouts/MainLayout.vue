@@ -694,6 +694,7 @@ import Pusher from 'pusher-js'
 
 import { api } from '../boot/axios.js'
 import { desvincularPushMotrix } from 'src/services/pushNotifications.js'
+import { detenerUbicacionEnSegundoPlano } from 'src/services/backgroundLocation.js'
 import { esContenedorNativo } from '../services/googleAuth.js'
 import { echoOptions } from '../config/runtime.js'
 window.Pusher = Pusher
