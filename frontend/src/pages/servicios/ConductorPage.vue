@@ -1854,6 +1854,7 @@ import L, { prepararGoogleMaps, crearMapaMotrix, alternarMapaAlternativo, mapaAl
 import { estadoCargaGoogleMapsNativo } from 'src/utils/mapaNativoCapacitor.js'
 import 'leaflet/dist/leaflet.css'
 import { api } from '../../boot/axios.js'
+import { iniciarUbicacionEnSegundoPlano, detenerUbicacionEnSegundoPlano } from '../../services/backgroundLocation.js'
 import { BROADCAST_AUTH_URL, echoOptions } from '../../config/runtime.js'
 // Hostinger está usando sincronización REST; no iniciar Reverb en Android.
 const REVERB_HABILITADO = false
@@ -3522,6 +3523,11 @@ const refrescarOperacion = async () => {
     await cargarMototaxista()
     await obtenerViajeActivo()
     await cargarSolicitudesDisponibles()
+    if (disponible.value || tieneViajeActivo.value) {
+      await iniciarUbicacionEnSegundoPlano()
+    } else {
+      await detenerUbicacionEnSegundoPlano()
+    }
     ultimaSincronizacionOperacion = Date.now()
   } finally {
     refrescoOperacionEnCurso = false
@@ -4229,6 +4235,7 @@ onMounted(async () => {
 })
 
 onBeforeUnmount(() => {
+  // No detener el servicio nativo: debe seguir enviando GPS al minimizar la app.
   document.body.classList.remove('motrix-driver-trip-screen')
   detenerSeguimientoGPS()
   destruirMapaNavegacion()
