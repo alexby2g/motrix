@@ -2799,30 +2799,13 @@ const inicializarMapaNavegacion = async (forzarRuta = true) => {
     proveedorMapaConductor.value = mapaNavegacion.isNative ? 'Google Maps Android' : 'Mapa de respaldo'
 
     document.body.classList.toggle('motrix-conductor-google-native', Boolean(mapaNavegacion.isNative))
-    // Si el SDK Android no entrega las calles, usar OpenStreetMap
-    // automaticamente en lugar de dejar un rectangulo vacio.
-    if (mapaNavegacion.isNative && vistaConductorMovil.value) {
+    // En Android mantenemos Google Maps nativo. No mostramos avisos ni
+    // cambiamos de proveedor por un retraso temporal de descarga de calles:
+    // el SDK continúa cargando el mapa en el mismo contenedor.
+    if (!mapaNavegacion.isNative && vistaConductorMovil.value) {
       temporizadorMapaConductor = window.setTimeout(async () => {
-        if (
-          mapaNavegacion?.isNative
-          && !cambiandoMapa.value
-          && estadoCargaGoogleMapsNativo() !== 'Calles cargadas por Google Maps'
-        ) {
-          if (esAppNativa) {
-            $q.notify({
-              type: 'warning',
-              position: 'top',
-              timeout: 7000,
-              message: 'Google Maps sigue cargando. Comprueba tu conexión y la configuración de Google Maps; MOTRIX no cambiará a otro mapa.'
-            })
-          } else {
-            await cambiarProveedorMapaConductor()
-            $q.notify({
-              type: 'info',
-              position: 'top',
-              message: 'Google Maps tardó en cargar. Activamos el mapa alternativo.'
-            })
-          }
+        if (mapaNavegacion && !cambiandoMapa.value) {
+          await cambiarProveedorMapaConductor()
         }
       }, 14000)
     }
