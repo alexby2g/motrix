@@ -38,9 +38,11 @@ public class BackgroundLocationPlugin extends Plugin {
 
     @PluginMethod
     public void stop(PluginCall call) {
+        // Detener un servicio foreground no requiere iniciar otro servicio.
+        // stopService evita restricciones de Android 12+ al iniciar servicios
+        // desde segundo plano y garantiza que se ejecute onDestroy().
         Intent intent = new Intent(getContext(), LocationForegroundService.class);
-        intent.setAction(LocationForegroundService.ACTION_STOP);
-        getContext().startService(intent);
+        boolean stopped = getContext().stopService(intent);
         call.resolve();
     }
 }
