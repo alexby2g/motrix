@@ -9,6 +9,7 @@ on:
       - pruebas-firebase-motrix
       - fix/motrix-18nov-asignacion-mapas-cancelacion
       - fix/motrix-18nov-asignacion-background-routes
+      - fix/android-permiso-ubicacion-retorno
     paths:
       - 'frontend/**'
       - '.github/workflows/android-apk.yml'
