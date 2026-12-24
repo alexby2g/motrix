@@ -1,3 +1,4 @@
+# Release candidate: build signed APK and AAB from the November 18 production base.
 name: Build MOTRIX Android APK
 
 on:
