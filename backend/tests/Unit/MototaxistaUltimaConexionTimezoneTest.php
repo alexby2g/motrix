@@ -16,7 +16,7 @@ class MototaxistaUltimaConexionTimezoneTest extends TestCase
 
         $this->assertSame(
             '2026-12-24T20:19:00.000000Z',
-            $mototaxista->toArray()['ultima_conexion']
+            json_decode($mototaxista->toJson(), true)['ultima_conexion']
         );
     }
 
