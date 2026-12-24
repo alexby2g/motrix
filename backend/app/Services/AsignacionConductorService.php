@@ -102,8 +102,6 @@ class AsignacionConductorService
                         )
                         ->where('cuenta_conductor.role', 'conductor');
                 })
-                ->whereNotNull('mototaxistas.latitud')
-                ->whereNotNull('mototaxistas.longitud')
                 ->whereNotNull('mototaxistas.ultima_conexion')
                 ->where('mototaxistas.ultima_conexion', '>=', $conexionMinima)
                 ->when($excluidos, function ($query) use ($excluidos) {
@@ -141,6 +139,12 @@ class AsignacionConductorService
                                 });
                         });
                 })
+                // Primero conductores con GPS válido, ordenados por distancia.
+                // Si ninguno tiene coordenadas, un conductor conectado y elegible
+                // sigue pudiendo recibir la solicitud en vez de dejar al pasajero esperando.
+                ->orderByRaw(
+                    'CASE WHEN mototaxistas.latitud IS NULL OR mototaxistas.longitud IS NULL THEN 1 ELSE 0 END ASC'
+                )
                 ->orderByRaw(
                     "$formula ASC",
                     $bindingsDistancia

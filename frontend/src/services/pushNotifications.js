@@ -1,4 +1,5 @@
 import { api } from 'src/boot/axios.js'
+import { PushNotifications } from '@capacitor/push-notifications'
 
 let oyentesInstalados = false
 let registroPendiente = null
@@ -17,11 +18,10 @@ export async function desvincularPushMotrix() {
   }
 }
 
-
 function pluginNativo() {
   if (typeof window === 'undefined') return null
   if (!window.Capacitor?.isNativePlatform?.()) return null
-  return window.Capacitor?.Plugins?.PushNotifications || null
+  return PushNotifications
 }
 
 export function inicializarPushMotrix(router) {
@@ -50,9 +50,6 @@ export function inicializarPushMotrix(router) {
         vibration: true,
         sound: 'motrix_solicitud.wav'
       })
-    }
-
-    if (typeof push.createChannel === 'function') {
       await push.createChannel({
         id: 'motrix_llamadas_v1',
         name: 'Llamadas privadas MOTRIX',
@@ -63,6 +60,7 @@ export function inicializarPushMotrix(router) {
         sound: 'motrix_llamada.wav'
       })
     }
+
     if (!oyentesInstalados) {
       await push.addListener('registration', async ({ value }) => {
         if (!value || !localStorage.getItem('motrix_token')) return

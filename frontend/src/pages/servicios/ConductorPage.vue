@@ -137,9 +137,13 @@
         <div class="motrix-driver-map-controls">
           <q-btn round unelevated icon="bug_report" color="white" text-color="green-9"
             aria-label="Diagnóstico de Google Maps" @click="mostrarDiagnosticoConductor" />
+          <q-btn round unelevated :icon="seguimientoAutomaticoMapa ? 'gps_fixed' : 'gps_off'"
+            :color="seguimientoAutomaticoMapa ? 'positive' : 'grey-7'" text-color="white"
+            :aria-label="seguimientoAutomaticoMapa ? 'Seguimiento automático activado' : 'Seguimiento automático pausado'"
+            @click="alternarSeguimientoMapa" />
           <q-btn round unelevated icon="my_location" color="white" text-color="green-9"
-            aria-label="Centrar mapa" @click="centrarMapaNavegacion" />
-          <q-btn round unelevated icon="layers" color="white" text-color="green-9"
+            aria-label="Volver a seguir mi ubicación" @click="centrarMapaNavegacion" />
+          <q-btn v-if="!esAppNativa" round unelevated icon="layers" color="white" text-color="green-9"
             :loading="cambiandoMapa" :aria-label="usarMapaAlternativo ? 'Usar Google Maps' : 'Usar mapa alternativo'"
             @click="cambiarProveedorMapaConductor" />
         </div>
@@ -1854,6 +1858,7 @@ import L, { prepararGoogleMaps, crearMapaMotrix, alternarMapaAlternativo, mapaAl
 import { estadoCargaGoogleMapsNativo } from 'src/utils/mapaNativoCapacitor.js'
 import 'leaflet/dist/leaflet.css'
 import { api } from '../../boot/axios.js'
+import { iniciarUbicacionEnSegundoPlano, detenerUbicacionEnSegundoPlano } from '../../services/backgroundLocation.js'
 import { BROADCAST_AUTH_URL, echoOptions } from '../../config/runtime.js'
 // Hostinger está usando sincronización REST; no iniciar Reverb en Android.
 const REVERB_HABILITADO = false
@@ -1861,6 +1866,7 @@ window.Pusher = Pusher
 
 const $q = useQuasar()
 const router = useRouter()
+const esAppNativa = Boolean(window.__MOTRIX_NATIVE_APP__)
 
 const usuarioAutenticado = (() => {
   try {
@@ -1999,6 +2005,7 @@ const navegacionCargando = ref(false)
 const navegacionDistanciaKm = ref(0)
 const navegacionDuracionMin = ref(0)
 const navegacionError = ref(null)
+const seguimientoAutomaticoMapa = ref(true)
 
 let gpsWatchId = null
 let intervaloActualizacion = null
@@ -2018,6 +2025,7 @@ let mapaNavegacion = null
 // Se encuadra una sola vez al crear el mapa. El GPS y las rutas nunca
 // interrumpen los gestos de zoom o desplazamiento del conductor.
 let vistaNavegacionCentrada = false
+let ultimaCamaraConductor = null
 let inicializacionMapaNavegacion = null
 let generacionMapaNavegacion = 0
 let temporizadorMapaConductor = null
@@ -2500,6 +2508,8 @@ const destruirMapaNavegacion = () => {
 
   mapaNavegacion = null
   vistaNavegacionCentrada = false
+  ultimaCamaraConductor = null
+  seguimientoAutomaticoMapa.value = true
   marcadorConductor = null
   marcadorOrigenViaje = null
   marcadorDestinoViaje = null
@@ -2722,10 +2732,20 @@ const actualizarMapaNavegacion = async (forzarRuta = false) => {
 
   colocarMarcadoresFijos()
   actualizarMarcadorConductor()
-  // No restablecer la cámara cada 2-3 segundos cuando llega nuevo GPS.
   if (!vistaNavegacionCentrada) {
     vistaNavegacionCentrada = true
     ajustarVistaMapaNavegacion()
+  } else if (seguimientoAutomaticoMapa.value) {
+    const ubicacion = obtenerCoordenadasConductor()
+    const cambioSuficiente = ubicacion && (
+      !ultimaCamaraConductor
+      || Math.abs(ubicacion[0] - ultimaCamaraConductor[0]) >= 0.00015
+      || Math.abs(ubicacion[1] - ultimaCamaraConductor[1]) >= 0.00015
+    )
+    if (cambioSuficiente) {
+      mapaNavegacion.setView(ubicacion, 16)
+      ultimaCamaraConductor = [...ubicacion]
+    }
   }
   await calcularRutaNavegacion(forzarRuta)
 }
@@ -2773,24 +2793,19 @@ const inicializarMapaNavegacion = async (forzarRuta = true) => {
       return
     }
     mapaNavegacion = creado.setView([-14.8308, -64.9024], 14)
+    mapaNavegacion.on('dragstart', () => {
+      seguimientoAutomaticoMapa.value = false
+    })
     proveedorMapaConductor.value = mapaNavegacion.isNative ? 'Google Maps Android' : 'Mapa de respaldo'
 
     document.body.classList.toggle('motrix-conductor-google-native', Boolean(mapaNavegacion.isNative))
-    // Si el SDK Android no entrega las calles, usar OpenStreetMap
-    // automaticamente en lugar de dejar un rectangulo vacio.
-    if (mapaNavegacion.isNative && vistaConductorMovil.value) {
+    // En Android mantenemos Google Maps nativo. No mostramos avisos ni
+    // cambiamos de proveedor por un retraso temporal de descarga de calles:
+    // el SDK continúa cargando el mapa en el mismo contenedor.
+    if (!mapaNavegacion.isNative && vistaConductorMovil.value) {
       temporizadorMapaConductor = window.setTimeout(async () => {
-        if (
-          mapaNavegacion?.isNative
-          && !cambiandoMapa.value
-          && estadoCargaGoogleMapsNativo() !== 'Calles cargadas por Google Maps'
-        ) {
+        if (mapaNavegacion && !cambiandoMapa.value) {
           await cambiarProveedorMapaConductor()
-          $q.notify({
-            type: 'info',
-            position: 'top',
-            message: 'Google Maps tardó en cargar. Activamos el mapa alternativo.'
-          })
         }
       }, 14000)
     }
@@ -2815,6 +2830,16 @@ const inicializarMapaNavegacion = async (forzarRuta = true) => {
   inicializacionMapaNavegacion = proceso
   try {
     await proceso
+  } catch (error) {
+    console.error('No se pudo inicializar el mapa de navegación:', error)
+    $q.notify({
+      type: 'negative',
+      position: 'top',
+      timeout: 8000,
+      message: esAppNativa
+        ? 'Google Maps no pudo iniciarse. Comprueba conexión, permisos y configuración de Google Maps.'
+        : 'No se pudo cargar el mapa. Intenta nuevamente.'
+    })
   } finally {
     if (inicializacionMapaNavegacion === proceso) {
       inicializacionMapaNavegacion = null
@@ -2823,7 +2848,7 @@ const inicializarMapaNavegacion = async (forzarRuta = true) => {
 }
 
 const cambiarProveedorMapaConductor = async () => {
-  if (cambiandoMapa.value) return
+  if (esAppNativa || cambiandoMapa.value) return
   cambiandoMapa.value = true
   try {
     destruirMapaNavegacion()
@@ -2863,13 +2888,27 @@ const mostrarDiagnosticoConductor = async () => {
 }
 
 const centrarMapaNavegacion = async () => {
+  seguimientoAutomaticoMapa.value = true
   if (!mapaNavegacion) {
     await inicializarMapaNavegacion(true)
     return
   }
 
-  ajustarVistaMapaNavegacion()
+  const ubicacion = obtenerCoordenadasConductor()
+  if (ubicacion) {
+    mapaNavegacion.setView(ubicacion, 16)
+    ultimaCamaraConductor = [...ubicacion]
+  } else {
+    ajustarVistaMapaNavegacion()
+  }
   await calcularRutaNavegacion(true)
+}
+
+const alternarSeguimientoMapa = () => {
+  seguimientoAutomaticoMapa.value = !seguimientoAutomaticoMapa.value
+  if (seguimientoAutomaticoMapa.value) {
+    centrarMapaNavegacion()
+  }
 }
 
 const esperar = (milisegundos) => {
@@ -3571,6 +3610,17 @@ const cambiarDisponibilidad = async (nuevoEstado) => {
       disponible.value = true
       iniciarSeguimientoGPS()
 
+      // Iniciar el servicio nativo una sola vez, después de confirmar
+      // la disponibilidad en el servidor. No depende del refresco periódico.
+      const seguimientoPersistente = await iniciarUbicacionEnSegundoPlano()
+      if (!seguimientoPersistente && window?.Capacitor?.isNativePlatform?.()) {
+        $q.notify({
+          type: 'warning',
+          timeout: 7000,
+          message: 'Quedaste en línea, pero no se pudo activar la ubicación en segundo plano. Revisa los permisos de ubicación.'
+        })
+      }
+
       $q.notify({
         type: 'positive',
         icon: 'wifi',
@@ -3586,6 +3636,7 @@ const cambiarDisponibilidad = async (nuevoEstado) => {
       disponible.value = false
       solicitudes.value = []
       detenerSeguimientoGPS()
+      await detenerUbicacionEnSegundoPlano()
 
       $q.notify({
         type: 'info',
@@ -4187,6 +4238,7 @@ onMounted(async () => {
 
   if (disponible.value || tieneViajeActivo.value) {
     iniciarSeguimientoGPS()
+    await iniciarUbicacionEnSegundoPlano()
   }
 
   if (tieneViajeActivo.value) {

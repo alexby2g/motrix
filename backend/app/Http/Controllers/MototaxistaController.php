@@ -1602,6 +1602,44 @@ class MototaxistaController extends Controller
         $asignada = null;
 
         if ($mototaxista->disponible) {
+            /*
+             * El servicio nativo de ubicación continúa enviando GPS aunque
+             * el conductor minimice MOTRIX. Aprovechamos esos latidos para
+             * revisar el turno de una solicitud ya asignada y liberar su
+             * reserva si el conductor no respondió dentro de 45 segundos.
+             * Así la reasignación no depende de que la pantalla siga abierta
+             * ni de un cron externo para el flujo habitual.
+             */
+            $ahoraUtc = Carbon::now('UTC')->format('Y-m-d H:i:s');
+            $solicitudAsignada = Solicitud::query()
+                ->where('mototaxista_id', $mototaxista->id)
+                ->whereIn('estado', ['Pendiente', 'Buscando conductor'])
+                ->where(function ($query) use ($ahoraUtc) {
+                    $query
+                        ->whereNull('expira_en')
+                        ->orWhere('expira_en', '>', $ahoraUtc);
+                })
+                ->orderByDesc('id')
+                ->first();
+
+            if ($solicitudAsignada) {
+                $resultadoAsignacion = $this->asignacionService
+                    ->revisarAsignacionPendiente((int) $solicitudAsignada->id);
+
+                if (
+                    ($resultadoAsignacion['cambio'] ?? false)
+                    && ($resultadoAsignacion['conductor'] ?? null) !== null
+                ) {
+                    $reasignada = Solicitud::query()
+                        ->find($solicitudAsignada->id);
+
+                    $this->notificarAsignacionAutomatica(
+                        $reasignada,
+                        'conductor_reasignado'
+                    );
+                }
+            }
+
             $asignada =
                 $this->asignacionService
                     ->asignarSolicitudMasCercanaAlConductor(

@@ -64,7 +64,7 @@ class MotrixSolicitudAsignacionTest extends TestCase
         }
     }
 
-    public function test_un_segundo_conductor_no_puede_aceptar_una_solicitud_reservada_a_otro(): void
+    public function test_un_segundo_conductor_no_puede_proponer_tarifa_a_una_solicitud_reservada_a_otro(): void
     {
         $pasajero = $this->crearPasajero();
 
@@ -94,7 +94,8 @@ class MotrixSolicitudAsignacionTest extends TestCase
         Sanctum::actingAs($usuarioManuel);
 
         $this->postJson(
-            "/api/conductor/solicitudes/{$solicitud->id}/aceptar"
+            "/api/conductor/solicitudes/{$solicitud->id}/proponer-tarifa",
+            ['precio' => 10]
         )->assertForbidden();
 
         $this->assertDatabaseHas('solicitudes', [
@@ -111,7 +112,7 @@ class MotrixSolicitudAsignacionTest extends TestCase
         $this->assertDatabaseCount('servicios', 0);
     }
 
-    public function test_despues_de_aceptar_el_conductor_asignado_otro_conductor_no_puede_tomar_el_viaje(): void
+    public function test_despues_de_enviar_una_oferta_otro_conductor_no_puede_proponer_tarifa(): void
     {
         $pasajero = $this->crearPasajero();
 
@@ -142,29 +143,26 @@ class MotrixSolicitudAsignacionTest extends TestCase
         Sanctum::actingAs($usuarioPaul);
 
         $this->postJson(
-            "/api/conductor/solicitudes/{$solicitud->id}/aceptar"
+            "/api/conductor/solicitudes/{$solicitud->id}/proponer-tarifa",
+            ['precio' => 12]
         )->assertOk();
 
         $this->assertDatabaseHas('solicitudes', [
             'id' => $solicitud->id,
-            'estado' => 'Aceptado',
+            'estado' => 'Oferta enviada',
             'mototaxista_id' => $paul->id,
-        ]);
-
-        $this->assertDatabaseHas('servicios', [
-            'id_solicitud' => $solicitud->id,
-            'id_mototaxista' => $paul->id,
         ]);
 
         Sanctum::actingAs($usuarioManuel);
 
         $this->postJson(
-            "/api/conductor/solicitudes/{$solicitud->id}/aceptar"
+            "/api/conductor/solicitudes/{$solicitud->id}/proponer-tarifa",
+            ['precio' => 15]
         )->assertForbidden();
 
         $this->assertDatabaseHas('solicitudes', [
             'id' => $solicitud->id,
-            'estado' => 'Aceptado',
+            'estado' => 'Oferta enviada',
             'mototaxista_id' => $paul->id,
         ]);
 
@@ -174,14 +172,14 @@ class MotrixSolicitudAsignacionTest extends TestCase
         ]);
 
         $this->assertSame(
-            1,
+            0,
             (int) DB::table('servicios')
                 ->where('id_solicitud', $solicitud->id)
                 ->count()
         );
     }
 
-    public function test_si_el_conductor_no_responde_en_30_segundos_se_reasigna_al_siguiente(): void
+    public function test_si_el_conductor_no_responde_en_45_segundos_se_reasigna_al_siguiente(): void
     {
         $inicio = Carbon::create(
             2026,
@@ -226,7 +224,7 @@ class MotrixSolicitudAsignacionTest extends TestCase
             );
 
             Carbon::setTestNow(
-                $inicio->copy()->addSeconds(29)
+                $inicio->copy()->addSeconds(44)
             );
 
             $antesDelTimeout = $servicio
@@ -245,7 +243,7 @@ class MotrixSolicitudAsignacionTest extends TestCase
             ]);
 
             Carbon::setTestNow(
-                $inicio->copy()->addSeconds(31)
+                $inicio->copy()->addSeconds(46)
             );
 
             $despuesDelTimeout = $servicio
@@ -281,7 +279,7 @@ class MotrixSolicitudAsignacionTest extends TestCase
         }
     }
 
-    public function test_panel_conductor_recibe_contador_de_30_segundos_y_reasigna_al_vencer(): void
+    public function test_panel_conductor_recibe_contador_de_45_segundos_y_reasigna_al_vencer(): void
     {
         $inicio = Carbon::create(
             2026,
@@ -340,15 +338,15 @@ class MotrixSolicitudAsignacionTest extends TestCase
 
             $respuesta
                 ->assertJsonPath('0.id', $solicitud->id)
-                ->assertJsonPath('0.segundos_respuesta_total', 30)
-                ->assertJsonPath('0.segundos_respuesta_restantes', 25);
+                ->assertJsonPath('0.segundos_respuesta_total', 45)
+                ->assertJsonPath('0.segundos_respuesta_restantes', 40);
 
             $this->assertNotEmpty(
                 $respuesta->json('0.respuesta_expira_en')
             );
 
             Carbon::setTestNow(
-                $inicio->copy()->addSeconds(31)
+                $inicio->copy()->addSeconds(46)
             );
 
             $this->getJson(
@@ -365,6 +363,216 @@ class MotrixSolicitudAsignacionTest extends TestCase
         } finally {
             Carbon::setTestNow();
         }
+    }
+
+
+    public function test_asigna_al_conductor_mas_cercano_aunque_este_a_mas_de_cuatro_kilometros(): void
+    {
+        $pasajero = $this->crearPasajero();
+        [$conductorCercano] = $this->crearConductor(
+            'Cercano',
+            'Global',
+            'CERCA-001',
+            '70001051'
+        );
+        [$conductorLejano] = $this->crearConductor(
+            'Lejano',
+            'Global',
+            'LEJOS-001',
+            '70001052'
+        );
+
+        // Aproximadamente 8 km del origen: supera el antiguo radio de 4 km.
+        $conductorLejano->latitud = -14.8333000;
+        $conductorLejano->longitud = -64.8260000;
+        $conductorLejano->save();
+
+        $solicitud = $this->crearSolicitud($pasajero, $conductorCercano);
+        $solicitud->mototaxista_id = null;
+        $solicitud->estado = 'Pendiente';
+        $solicitud->save();
+
+        $asignado = app(AsignacionConductorService::class)
+            ->asignarConductorMasCercano($solicitud->id);
+
+        $this->assertNotNull($asignado);
+        $this->assertSame($conductorCercano->id, $asignado->id);
+    }
+
+    public function test_busqueda_global_no_descarta_a_un_conductor_activo_a_mas_de_cuatro_kilometros(): void
+    {
+        $pasajero = $this->crearPasajero();
+        [$conductor] = $this->crearConductor(
+            'Distante',
+            'Global',
+            'DIST-001',
+            '70001053'
+        );
+        $conductor->latitud = -14.8333000;
+        $conductor->longitud = -64.8260000;
+        $conductor->save();
+
+        $solicitud = $this->crearSolicitud($pasajero, $conductor);
+        $solicitud->mototaxista_id = null;
+        $solicitud->estado = 'Pendiente';
+        $solicitud->save();
+
+        $asignado = app(AsignacionConductorService::class)
+            ->asignarConductorMasCercano($solicitud->id);
+
+        $this->assertSame($conductor->id, $asignado?->id);
+        $this->assertDatabaseHas('solicitudes', [
+            'id' => $solicitud->id,
+            'mototaxista_id' => $conductor->id,
+            'estado' => 'Buscando conductor',
+        ]);
+    }
+
+
+    public function test_una_actualizacion_gps_en_segundo_plano_reasigna_si_el_conductor_no_responde(): void
+    {
+        $inicio = Carbon::create(2026, 9, 11, 21, 0, 0, 'UTC');
+        Carbon::setTestNow($inicio);
+
+        try {
+            $pasajero = $this->crearPasajero();
+            [$paul, $usuarioPaul] = $this->crearConductor(
+                'Paul',
+                'SegundoPlano',
+                'PAUL-BG-001',
+                '70001061'
+            );
+            [$manuel] = $this->crearConductor(
+                'Manuel',
+                'SegundoPlano',
+                'MANUEL-BG-001',
+                '70001062'
+            );
+
+            $this->aceptarLegal($usuarioPaul);
+            Event::fake();
+
+            $solicitud = $this->crearSolicitud($pasajero, $paul);
+            $servicio = app(AsignacionConductorService::class);
+            $servicio->registrarSeguimientoAsignacion(
+                $solicitud->id,
+                $paul->id
+            );
+
+            Carbon::setTestNow($inicio->copy()->addSeconds(46));
+            Sanctum::actingAs($usuarioPaul);
+
+            $this->patchJson('/api/conductor/ubicacion', [
+                'latitud' => -14.8333000,
+                'longitud' => -64.9000000,
+            ])->assertOk();
+
+            $this->assertDatabaseHas('solicitudes', [
+                'id' => $solicitud->id,
+                'estado' => 'Buscando conductor',
+                'mototaxista_id' => $manuel->id,
+            ]);
+        } finally {
+            Carbon::setTestNow();
+        }
+    }
+
+
+    public function test_el_conductor_puede_cancelar_y_queda_disponible_nuevamente(): void
+    {
+        $pasajero = $this->crearPasajero();
+        [$conductor, $usuarioConductor] = $this->crearConductor(
+            'Conductor',
+            'Cancelacion',
+            'CANCEL-001',
+            '70001071'
+        );
+        $usuarioPasajero = User::factory()->create([
+            'name' => 'Pasajero Prueba',
+            'nickname' => '70001001',
+            'email' => 'pasajero.cancelacion@motrix.test',
+            'role' => 'pasajero',
+            'mototaxista_id' => null,
+            'pasajero_id' => $pasajero->id,
+            'persona_id' => $pasajero->id_persona,
+            'federacion_id' => null,
+            'sindicato_id' => null,
+        ]);
+
+        $this->aceptarLegal($usuarioConductor);
+        $this->aceptarLegal($usuarioPasajero);
+        Event::fake();
+
+        $solicitud = $this->crearSolicitud($pasajero, $conductor);
+
+        Sanctum::actingAs($usuarioConductor);
+        $this->postJson(
+            "/api/conductor/solicitudes/{$solicitud->id}/proponer-tarifa",
+            ['precio' => 12]
+        )->assertOk();
+
+        Sanctum::actingAs($usuarioPasajero);
+        $this->postJson(
+            "/api/pasajero/solicitudes/{$solicitud->id}/oferta/aceptar"
+        )->assertOk();
+
+        Sanctum::actingAs($usuarioConductor);
+        $this->putJson(
+            "/api/conductor/solicitudes/{$solicitud->id}/estado",
+            [
+                'estado' => 'Cancelado',
+                'motivo_cancelacion' => 'Prueba de cancelación',
+            ]
+        )->assertOk();
+
+        $this->assertDatabaseHas('solicitudes', [
+            'id' => $solicitud->id,
+            'estado' => 'Cancelado',
+            'motivo_cancelacion' => 'Prueba de cancelación',
+        ]);
+
+        $this->assertDatabaseHas('mototaxistas', [
+            'id' => $conductor->id,
+            'disponible' => true,
+        ]);
+
+        $this->assertDatabaseHas('servicios', [
+            'id_solicitud' => $solicitud->id,
+            'id_mototaxista' => $conductor->id,
+            'estado' => 'Cancelado',
+        ]);
+    }
+
+
+    public function test_asigna_a_conductor_activo_sin_coordenadas_si_no_hay_otro_con_gps(): void
+    {
+        $pasajero = $this->crearPasajero();
+        [$conductor] = $this->crearConductor(
+            'Activo',
+            'SinGps',
+            'GPS-NULL-001',
+            '70001091'
+        );
+
+        $conductor->latitud = null;
+        $conductor->longitud = null;
+        $conductor->save();
+
+        $solicitud = $this->crearSolicitud($pasajero, $conductor);
+        $solicitud->mototaxista_id = null;
+        $solicitud->estado = 'Pendiente';
+        $solicitud->save();
+
+        $asignado = app(AsignacionConductorService::class)
+            ->asignarConductorMasCercano($solicitud->id);
+
+        $this->assertNotNull($asignado);
+        $this->assertSame($conductor->id, $asignado->id);
+        $this->assertDatabaseHas('solicitudes', [
+            'id' => $solicitud->id,
+            'mototaxista_id' => $conductor->id,
+            'estado' => 'Buscando conductor',
+        ]);
     }
 
     private function aceptarLegal(User $usuario): void
