@@ -1859,6 +1859,7 @@ import { estadoCargaGoogleMapsNativo } from 'src/utils/mapaNativoCapacitor.js'
 import 'leaflet/dist/leaflet.css'
 import { api } from '../../boot/axios.js'
 import { iniciarUbicacionEnSegundoPlano, detenerUbicacionEnSegundoPlano } from '../../services/backgroundLocation.js'
+import { solicitarPermisoUbicacion } from '../../services/motrixLocationPermission.js'
 import { BROADCAST_AUTH_URL, echoOptions } from '../../config/runtime.js'
 // Hostinger está usando sincronización REST; no iniciar Reverb en Android.
 const REVERB_HABILITADO = false
@@ -3599,6 +3600,20 @@ const cambiarDisponibilidad = async (nuevoEstado) => {
 
   try {
     if (nuevoEstado) {
+      // Solicitar el permiso mediante Android/Capacitor antes de usar Geolocation
+      // evita que el WebView gestione el diálogo y pierda el flujo del panel.
+      if (esAppNativa) {
+        const permisoUbicacion = await solicitarPermisoUbicacion()
+        if (!permisoUbicacion) {
+          $q.notify({
+            type: 'warning',
+            timeout: 7000,
+            message: 'Para conectarte necesitas permitir la ubicación mientras usas MOTRIX. Tu sesión seguirá abierta.'
+          })
+          return
+        }
+      }
+
       const posicion = await obtenerPosicionActual()
       await enviarUbicacion(posicion)
 
