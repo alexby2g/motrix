@@ -53,4 +53,4 @@ jobs:
           php -l routes/console.php
 
       - name: Run assignment and cancellation tests
-        run: php artisan test --filter=MotrixSolicitudAsignacionTest
+        run: php artisan test --filter='MotrixSolicitudAsignacionTest|MototaxistaUltimaConexionTimezoneTest'
