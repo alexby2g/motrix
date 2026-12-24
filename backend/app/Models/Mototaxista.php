@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Carbon;
 
 class Mototaxista extends Model
 {
@@ -40,10 +41,24 @@ class Mototaxista extends Model
         'disponible' => 'boolean',
         'latitud' => 'float',
         'longitud' => 'float',
-        'ultima_conexion' => 'datetime',
         'id_persona' => 'integer',
         'id_sindicato' => 'integer',
     ];
+
+    /**
+     * ultima_conexion se escribe en UTC como DATETIME sin zona horaria.
+     * Al leerlo, interpretarlo explícitamente como UTC para que la API
+     * serialice un ISO-8601 con Z y el frontend lo convierta una sola vez
+     * a America/La_Paz.
+     */
+    public function getUltimaConexionAttribute($value): ?Carbon
+    {
+        if ($value === null || $value === '') {
+            return null;
+        }
+
+        return Carbon::parse($value, 'UTC');
+    }
 
     public function persona()
     {
